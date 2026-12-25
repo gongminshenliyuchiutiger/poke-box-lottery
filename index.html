@@ -59,32 +59,42 @@
     </div>
 
     <nav class="top-actions" aria-label="核心工具列">
-      <button id="btn-undo" class="tool-btn" title="復原 (Ctrl+Z)" disabled>
-        <i class="fa-solid fa-rotate-left"></i>
-        <span class="btn-label">復原</span>
+      <button id="btn-random-poke" class="tool-btn accent-btn icon-only" title="隨機選一格戳開 (Space)" aria-label="隨機選一格戳開">
+        <i class="fa-solid fa-dice"></i>
       </button>
-      <button id="btn-redo" class="tool-btn" title="重做 (Ctrl+Y)" disabled>
+      <button id="btn-poke-all" class="tool-btn icon-only" title="一次全開（全部揭曉）" aria-label="一次全開">
+        <i class="fa-solid fa-burst"></i>
+      </button>
+      <button id="btn-poke-sequence" class="tool-btn icon-only" title="依序全開（逐格揭曉）" aria-label="依序全開">
+        <i class="fa-solid fa-arrow-down-1-9"></i>
+      </button>
+      <button id="btn-shuffle-prizes" class="tool-btn icon-only" title="隨機洗牌禮物" aria-label="隨機洗牌禮物">
+        <i class="fa-solid fa-shuffle"></i>
+      </button>
+      <button id="btn-refill-all" class="tool-btn icon-only" title="全部重貼封膜" aria-label="全部重貼封膜">
         <i class="fa-solid fa-rotate-right"></i>
-        <span class="btn-label">重做</span>
       </button>
-      <button id="btn-history-log" class="tool-btn" title="歷程記錄">
+      <span class="toolbar-divider" aria-hidden="true"></span>
+      <button id="btn-undo" class="tool-btn icon-only" title="復原 (Ctrl+Z)" aria-label="復原" disabled>
+        <i class="fa-solid fa-rotate-left"></i>
+      </button>
+      <button id="btn-redo" class="tool-btn icon-only" title="重做 (Ctrl+Y)" aria-label="重做" disabled>
+        <i class="fa-solid fa-rotate-right"></i>
+      </button>
+      <button id="btn-history-log" class="tool-btn icon-only" title="歷程記錄" aria-label="歷程記錄">
         <i class="fa-solid fa-book-open"></i>
-        <span class="btn-label">歷程記錄</span>
       </button>
-      <button id="btn-immersive" class="tool-btn" title="派對沉浸模式（隱藏面板）">
+      <button id="btn-immersive" class="tool-btn icon-only" title="派對沉浸模式（隱藏面板）" aria-label="沉浸模式">
         <i class="fa-solid fa-eye-slash"></i>
-        <span class="btn-label">沉浸</span>
       </button>
-      <button id="btn-studio" class="tool-btn accent-btn" title="拍照與錄影工作室">
+      <button id="btn-studio" class="tool-btn accent-btn icon-only" title="拍照與錄影工作室" aria-label="拍照與錄影工作室">
         <i class="fa-solid fa-camera-retro"></i>
-        <span class="btn-label">拍照錄影</span>
       </button>
 
       <!-- 更多設定選單觸發器 -->
       <div class="more-menu-wrapper">
-        <button id="btn-more-menu" class="tool-btn" title="更多設定" aria-expanded="false" aria-controls="more-dropdown">
+        <button id="btn-more-menu" class="tool-btn icon-only" title="更多設定" aria-label="更多設定" aria-expanded="false" aria-controls="more-dropdown">
           <i class="fa-solid fa-ellipsis-vertical"></i>
-          <span class="btn-label">更多</span>
         </button>
 
         <div id="more-dropdown" class="more-dropdown hidden" role="menu">
@@ -135,6 +145,7 @@
         <i class="fa-solid fa-gift"></i>
       </div>
       <div id="reveal-cell-tag" class="reveal-cell-tag">第 01 格・為您抽出</div>
+      <img id="reveal-prize-img" class="reveal-prize-img hidden" alt="抽出禮物圖片" />
       <div id="reveal-prize-name" class="reveal-prize-name">神秘交換禮物</div>
       <p class="reveal-wish">願這份小禮物為今天帶來溫暖與好運</p>
       <button id="btn-close-reveal" class="reveal-confirm-btn">
@@ -166,7 +177,10 @@
   <aside id="control-panel" class="control-panel" aria-label="交換禮物盲盒控制面板">
     <button id="mobile-sheet-handle" class="mobile-sheet-handle" aria-label="展開或收合控制面板">
       <span class="handle-bar"></span>
-      <span class="handle-text"><i class="fa-solid fa-gift"></i> 盲盒控制臺</span>
+      <span class="handle-text">
+        <i class="fa-solid fa-gift"></i> 盲盒控制臺
+        <i class="fa-solid fa-chevron-up handle-chevron"></i>
+      </span>
     </button>
 
     <div class="panel-scroll-content">
@@ -252,21 +266,6 @@
             <input id="cover-image-input" type="file" accept="image/*" class="hidden" />
           </div>
         </div>
-
-        <div class="panel-card">
-          <h2 class="section-title"><i class="fa-solid fa-wand-magic-sparkles"></i> 抽獎快捷操作</h2>
-          <button id="btn-random-poke" class="primary-action-btn">
-            <i class="fa-solid fa-dice"></i> 幫我隨機選一格戳開
-          </button>
-          <div class="btn-row">
-            <button id="btn-shuffle-prizes" class="secondary-action-btn">
-              <i class="fa-solid fa-shuffle"></i> 隨機洗牌禮物
-            </button>
-            <button id="btn-refill-all" class="secondary-action-btn">
-              <i class="fa-solid fa-rotate-right"></i> 全部重貼封膜
-            </button>
-          </div>
-        </div>
       </section>
 
       <!-- 藏禮清單設定面板 -->
@@ -287,12 +286,22 @@
           <div class="panel-card">
             <h2 class="section-title"><i class="fa-solid fa-list-check"></i> 快速批次填入禮物清單</h2>
             <p class="card-hint">
-              <i class="fa-solid fa-lightbulb"></i> 每行輸入一個交換禮物名稱，系統會自動分配到格子並可隨機洗牌。
+              <i class="fa-solid fa-lightbulb"></i> 每行輸入一個交換禮物名稱，或直接批次多選上傳禮物／封面圖片自動分配到各格。
             </p>
-            <textarea id="textarea-batch-prizes" class="custom-textarea" rows="3" placeholder="例如：&#10;原木小陀螺&#10;絨毛熊寶寶&#10;招財小老虎公仔&#10;好運小鯉魚公仔"></textarea>
+            <textarea id="textarea-batch-prizes" class="custom-textarea" rows="3" placeholder="例如：&#10;原木小陀螺&#10;絨毛熊寶寶&#10;招財虎爺公仔&#10;快樂鯉魚公仔"></textarea>
             <button id="btn-apply-batch" class="secondary-action-btn">
               <i class="fa-solid fa-wand-sparkles"></i> 一鍵填入並洗牌分配
             </button>
+            <div class="btn-row">
+              <button id="btn-batch-prize-imgs" class="secondary-action-btn">
+                <i class="fa-solid fa-images"></i> 批次傳禮物圖
+              </button>
+              <button id="btn-batch-cover-imgs" class="secondary-action-btn">
+                <i class="fa-solid fa-photo-film"></i> 批次傳封面圖
+              </button>
+            </div>
+            <input id="batch-prize-imgs-input" type="file" accept="image/*" multiple class="hidden" />
+            <input id="batch-cover-imgs-input" type="file" accept="image/*" multiple class="hidden" />
           </div>
 
           <!-- 單格微調設定 -->
@@ -305,20 +314,33 @@
             <div class="control-group">
               <label for="select-cell-prize-type">3D 禮物小公仔</label>
               <select id="select-cell-prize-type" class="custom-select">
-                <option value="0">木質小陀螺</option>
-                <option value="1">可愛熊寶寶</option>
+                <option value="0">原木小陀螺</option>
+                <option value="1">絨毛熊寶寶</option>
                 <option value="2">可愛木雕小鴨</option>
-                <option value="3">膠囊扭蛋球</option>
+                <option value="3">祈福木質達摩</option>
                 <option value="4">緞帶小禮盒</option>
                 <option value="5">黃金幸運星</option>
-                <option value="6">可愛小老虎</option>
-                <option value="7">幸運小鯉魚</option>
+                <option value="6">招財虎爺公仔</option>
+                <option value="7">快樂鯉魚公仔</option>
+                <option value="8">暖心香氛蠟燭</option>
+                <option value="9">迷你盆栽小樹</option>
+                <option value="10">復古木紋相機</option>
+                <option value="11">日系抹茶茶碗</option>
               </select>
             </div>
             <div class="control-group">
               <label for="input-cell-prize-name">禮物名稱（戳破後揭曉）</label>
               <input id="input-cell-prize-name" type="text" class="custom-input" maxlength="28" placeholder="輸入這格藏的禮物..." />
             </div>
+            <div class="btn-row">
+              <button id="btn-upload-cell-prize-img" class="secondary-action-btn">
+                <i class="fa-solid fa-gift"></i> 上傳禮物圖片
+              </button>
+              <button id="btn-clear-cell-prize-img" class="secondary-action-btn danger-outline">
+                <i class="fa-solid fa-trash"></i> 清除禮圖
+              </button>
+            </div>
+            <input id="cell-prize-img-input" type="file" accept="image/*" class="hidden" />
             <div class="btn-row">
               <button id="btn-upload-cell-cover" class="secondary-action-btn">
                 <i class="fa-solid fa-image"></i> 上傳此格封面
@@ -423,6 +445,52 @@
       <div class="confirm-actions">
         <button id="btn-confirm-cancel" class="secondary-action-btn">先等等</button>
         <button id="btn-confirm-ok" class="primary-action-btn danger-fill">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 上傳圖片裁切、縮放與填滿調整彈窗 -->
+  <div id="crop-modal" class="crop-modal hidden" role="dialog" aria-modal="true" aria-labelledby="crop-title">
+    <div class="confirm-backdrop" id="crop-backdrop"></div>
+    <div class="crop-card">
+      <div class="studio-header">
+        <h2 id="crop-title"><i class="fa-solid fa-crop-simple"></i> 調整封面圖片</h2>
+        <button id="btn-crop-close" class="icon-close-btn" aria-label="關閉裁切視窗">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="crop-body">
+        <div class="crop-stage">
+          <canvas id="crop-preview-canvas" width="320" height="320"></canvas>
+        </div>
+        <p class="crop-hint"><i class="fa-solid fa-hand"></i> 可直接拖曳移動圖片位置，或使用滾輪與下方滑桿縮放</p>
+
+        <div class="crop-modes" role="group" aria-label="圖片填滿模式">
+          <button type="button" class="crop-mode-btn active" data-fit="cover">
+            <i class="fa-solid fa-expand"></i> 填滿裁切
+          </button>
+          <button type="button" class="crop-mode-btn" data-fit="contain">
+            <i class="fa-solid fa-compress"></i> 完整置入
+          </button>
+          <button type="button" class="crop-mode-btn" data-fit="stretch">
+            <i class="fa-solid fa-arrows-left-right-to-line"></i> 強制拉伸
+          </button>
+        </div>
+
+        <div class="crop-zoom-row">
+          <label for="crop-zoom-range"><i class="fa-solid fa-magnifying-glass-plus"></i> 縮放</label>
+          <input id="crop-zoom-range" type="range" min="1" max="3" step="0.02" value="1" />
+          <span id="crop-zoom-val" class="crop-zoom-val">1.00×</span>
+          <button type="button" id="btn-crop-reset" class="crop-reset-btn" title="重置位置與縮放">置中</button>
+        </div>
+
+        <div class="confirm-actions">
+          <button type="button" id="btn-crop-cancel" class="secondary-action-btn">取消</button>
+          <button type="button" id="btn-crop-apply" class="primary-action-btn">
+            <i class="fa-solid fa-check"></i> 套用封面
+          </button>
+        </div>
       </div>
     </div>
   </div>

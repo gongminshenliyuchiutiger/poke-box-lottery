@@ -1,23 +1,24 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { SoundEngine } from './audio.js';
 import { ParticleSystem } from './particles.js';
-import { PokeBoxBuilder, PokeFingerEffect, createWoodTexture } from './boxBuilder.js';
+import { PokeBoxBuilder, PokeFingerEffect, createWoodMaterialMaps, createHealingDeskProps } from './boxBuilder.js';
 import { CaptureStudio } from './studio.js';
 
 const DEFAULT_EXCHANGE_GIFTS = [
   { name: '原木小陀螺', type: 0 },
   { name: '絨毛熊寶寶', type: 1 },
-  { name: '招財小老虎公仔', type: 6 },
-  { name: '好運小鯉魚公仔', type: 7 },
+  { name: '招財虎爺公仔', type: 6 },
+  { name: '快樂鯉魚公仔', type: 7 },
   { name: '可愛木雕小鴨', type: 2 },
-  { name: '神秘膠囊扭蛋', type: 3 },
+  { name: '祈福木質達摩', type: 3 },
   { name: '手工餅乾禮盒', type: 4 },
   { name: '黃金幸運星吊飾', type: 5 },
-  { name: '秋老虎暖心抱枕', type: 6 },
-  { name: '錦鯉祝福吊飾', type: 7 },
-  { name: '療癒香氛蠟燭', type: 4 },
-  { name: '星巴克隨行禮物卡', type: 5 }
+  { name: '暖心香氛蠟燭', type: 8 },
+  { name: '迷你盆栽小樹', type: 9 },
+  { name: '復古木紋相機', type: 10 },
+  { name: '日系抹茶茶碗', type: 11 }
 ];
 
 const STORAGE_KEY = 'poke_box_lottery_state_v1';
@@ -36,6 +37,7 @@ class PokeBoxApp {
     this.isSetupLocked = false;
     this.revealLogs = []; // 歷程記錄
     this.pokingCells = new Set(); // 防止動畫期間重複點擊同一格
+    this.sequenceTimers = [];
     this.confirmCallback = null;
 
     this.history = [];
@@ -50,6 +52,7 @@ class PokeBoxApp {
     this.initThree();
     this.initModules();
     this.initUI();
+    this.initCropper();
     this.initMascotDrag();
     this.initResizeObserver();
 
@@ -77,10 +80,14 @@ class PokeBoxApp {
     const width = window.innerWidth;
     const height = window.innerHeight;
 
-    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    this.camera.position.set(0, 4.8, 5.6);
-
     const isMobile = width < 900;
+    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
+    if (isMobile) {
+      this.camera.position.set(0, 6.2, 7.2);
+    } else {
+      this.camera.position.set(0, 4.8, 5.6);
+    }
+
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       alpha: true,
@@ -90,9 +97,21 @@ class PokeBoxApp {
     this.renderer.setPixelRatio(
       Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2)
     );
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
+
+    // 攝影棚級環境反射貼圖（讓黃銅、木蠟油與公仔漆面呈現真實高光）
+    const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    this.scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
+    this.scene.environmentIntensity = 0.62;
+    roomEnv.dispose();
+    pmremGenerator.dispose();
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -100,37 +119,58 @@ class PokeBoxApp {
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
     this.controls.minDistance = 2.8;
     this.controls.maxDistance = 14;
-    this.controls.target.set(0, 0.45, 0);
+    this.controls.target.set(0, isMobile ? 0.1 : 0.45, isMobile ? 0.45 : 0);
+    this.controls.update();
 
-    const hemi = new THREE.HemisphereLight(0xfffbeb, 0x78350f, 1.1);
+    const hemi = new THREE.HemisphereLight(0xfffbeb, 0x78350f, 0.65);
     this.scene.add(hemi);
 
-    const dirLight = new THREE.DirectionalLight(0xfff7ed, 1.3);
-    dirLight.position.set(4, 9, 5);
+    // 主光（午後斜射暖陽）
+    const dirLight = new THREE.DirectionalLight(0xfff6ea, 1.45);
+    dirLight.position.set(4.5, 9.2, 5.2);
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.set(1024, 1024);
+    const shadowRes = isMobile ? 1024 : 2048;
+    dirLight.shadow.mapSize.set(shadowRes, shadowRes);
     dirLight.shadow.camera.near = 1;
     dirLight.shadow.camera.far = 25;
-    const d = 6;
+    dirLight.shadow.bias = -0.00035;
+    dirLight.shadow.normalBias = 0.02;
+    const d = 5.5;
     dirLight.shadow.camera.left = -d;
     dirLight.shadow.camera.right = d;
     dirLight.shadow.camera.top = d;
     dirLight.shadow.camera.bottom = -d;
     this.scene.add(dirLight);
 
-    const tableTex = createWoodTexture('#cfa980', '#a67b51');
-    tableTex.repeat.set(4, 4);
+    // 側逆輪廓光（勾勒木盒圓角倒角與 3D 公仔邊緣）
+    const rimLight = new THREE.DirectionalLight(0xffe4c4, 0.65);
+    rimLight.position.set(-5.5, 4.5, -5.0);
+    this.scene.add(rimLight);
+
+    // 柔光補光（提亮正面暗部細節）
+    const fillLight = new THREE.DirectionalLight(0xfef3c7, 0.35);
+    fillLight.position.set(-4, 3, 6);
+    this.scene.add(fillLight);
+
+    const tableMaps = createWoodMaterialMaps('#cfa980', '#a67b51');
+    tableMaps.map.repeat.set(5, 5);
+    tableMaps.bumpMap.repeat.set(5, 5);
     const tableMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(36, 36),
       new THREE.MeshStandardMaterial({
-        map: tableTex,
-        roughness: 0.78,
+        map: tableMaps.map,
+        bumpMap: tableMaps.bumpMap,
+        bumpScale: 0.015,
+        roughness: 0.74,
         metalness: 0.02
       })
     );
     tableMesh.rotation.x = -Math.PI / 2;
     tableMesh.receiveShadow = true;
     this.scene.add(tableMesh);
+
+    // 午後療癒紓壓桌面裝飾
+    this.deskProps = createHealingDeskProps(this.scene);
 
     // 緩緩飄浮的午後陽光金色微塵光點
     this.initAmbientDust();
@@ -201,6 +241,9 @@ class PokeBoxApp {
     window.addEventListener('pointerdown', () => this.sound.unlock(), { once: true });
 
     const panel = document.getElementById('control-panel');
+    if (window.innerWidth < 900) {
+      panel.classList.add('collapsed');
+    }
     document.getElementById('mobile-sheet-handle').addEventListener('click', () => {
       panel.classList.toggle('collapsed');
       this.sound.playClick();
@@ -256,10 +299,7 @@ class PokeBoxApp {
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          this.boxBuilder.setCustomCoverImage(img);
-          this.boxData.coverTheme = 'custom';
-          this.rebuildAndSync(true);
-          this.showToast('已套用自訂封面圖片並自動切割到每個格子！');
+          this.openCropModal(img, 'box', -1);
         };
         img.src = reader.result;
       };
@@ -271,6 +311,14 @@ class PokeBoxApp {
       this.pokeRandomCell();
     });
 
+    document.getElementById('btn-poke-all').addEventListener('click', () => {
+      this.pokeAllCells();
+    });
+
+    document.getElementById('btn-poke-sequence').addEventListener('click', () => {
+      this.pokeAllSequentially();
+    });
+
     document.getElementById('btn-shuffle-prizes').addEventListener('click', () => {
       this.shufflePrizes();
       this.showToast('已將所有格子裡的交換禮物重新洗牌！');
@@ -279,6 +327,7 @@ class PokeBoxApp {
     document.getElementById('btn-refill-all').addEventListener('click', () => {
       const hasPoked = this.boxData.cells.some((c) => c.poked);
       const doRefill = () => {
+        this.clearSequenceTimers();
         this.boxData.cells.forEach((c) => { c.poked = false; });
         this.hideRevealCard();
         this.rebuildAndSync(true);
@@ -305,13 +354,121 @@ class PokeBoxApp {
       }
       this.boxData.cells.forEach((cell, idx) => {
         cell.prizeName = lines[idx % lines.length];
-        cell.prizeType = idx % 8;
+        cell.prizeType = idx % 12;
         cell.poked = false;
       });
       this.shufflePrizes(false);
       this.hideRevealCard();
       this.rebuildAndSync(true);
       this.showToast(`已將 ${lines.length} 項交換禮物隨機分配到 ${this.boxData.cells.length} 個盲盒中！`);
+    });
+
+    // 批次多選上傳禮物圖片（開獎顯示）與批次封面圖片
+    const fitBatchImage = (file) => new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const size = 320;
+          const c = document.createElement('canvas');
+          c.width = size;
+          c.height = size;
+          const ctx = c.getContext('2d');
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          const iw = img.naturalWidth || img.width || 1;
+          const ih = img.naturalHeight || img.height || 1;
+          const scale = Math.max(size / iw, size / ih);
+          const dw = iw * scale;
+          const dh = ih * scale;
+          ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+          resolve({ dataUrl: c.toDataURL('image/jpeg', 0.88), canvas: c });
+        };
+        img.onerror = () => resolve(null);
+        img.src = reader.result;
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById('btn-batch-prize-imgs').addEventListener('click', () => {
+      document.getElementById('batch-prize-imgs-input').click();
+    });
+
+    document.getElementById('batch-prize-imgs-input').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (files.length === 0) return;
+
+      const results = (await Promise.all(files.map(fitBatchImage))).filter(Boolean);
+      if (results.length === 0) return;
+
+      const total = this.boxData.cells.length;
+      const count = Math.min(total, results.length);
+      for (let i = 0; i < count; i++) {
+        const cell = this.boxData.cells[i];
+        cell.prizeImage = results[i].dataUrl;
+        if (DEFAULT_EXCHANGE_GIFTS.some((g) => g.name === cell.prizeName)) {
+          cell.prizeName = '';
+        }
+      }
+      this.syncPanelUI();
+      this.saveState();
+      this.showToast(`已批次設定前 ${count} 格的開獎禮物圖片！`);
+    });
+
+    document.getElementById('btn-batch-cover-imgs').addEventListener('click', () => {
+      document.getElementById('batch-cover-imgs-input').click();
+    });
+
+    document.getElementById('batch-cover-imgs-input').addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      e.target.value = '';
+      if (files.length === 0) return;
+
+      const results = (await Promise.all(files.map(fitBatchImage))).filter(Boolean);
+      if (results.length === 0) return;
+
+      const total = this.boxData.cells.length;
+      const count = Math.min(total, results.length);
+      for (let i = 0; i < count; i++) {
+        const img = new Image();
+        img.src = results[i].canvas.toDataURL('image/png');
+        await new Promise((r) => { img.onload = r; img.onerror = r; });
+        this.boxBuilder.setCellCustomImage(i, img);
+        this.boxBuilder.updateCell(i, this.boxData);
+      }
+      this.syncPanelUI();
+      this.showToast(`已批次換上前 ${count} 格的封膜封面圖片！`);
+    });
+
+    // 單格禮物圖片上傳與清除（開獎揭曉顯示）
+    document.getElementById('btn-upload-cell-prize-img').addEventListener('click', () => {
+      document.getElementById('cell-prize-img-input').click();
+    });
+
+    document.getElementById('cell-prize-img-input').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const targetIdx = this.editingCellIndex;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          this.openCropModal(img, 'prize', targetIdx);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-clear-cell-prize-img').addEventListener('click', () => {
+      const cell = this.boxData.cells[this.editingCellIndex];
+      if (!cell) return;
+      cell.prizeImage = null;
+      this.saveState();
+      this.showToast(`已清除第 ${String(this.editingCellIndex + 1).padStart(2, '0')} 格的禮物圖片。`);
     });
 
     // 單格專屬封面圖片上傳與清除
@@ -327,9 +484,7 @@ class PokeBoxApp {
       reader.onload = () => {
         const img = new Image();
         img.onload = () => {
-          this.boxBuilder.setCellCustomImage(targetIdx, img);
-          this.updateCellAndSync(targetIdx, false);
-          this.showToast(`已為第 ${String(targetIdx + 1).padStart(2, '0')} 格換上專屬封面圖！`);
+          this.openCropModal(img, 'cell', targetIdx);
         };
         img.src = reader.result;
       };
@@ -347,13 +502,15 @@ class PokeBoxApp {
       const cell = this.boxData.cells[this.editingCellIndex];
       if (!cell) return;
       const prizeType = Number(document.getElementById('select-cell-prize-type').value);
+      const rawName = document.getElementById('input-cell-prize-name').value.trim();
       const fallback = DEFAULT_EXCHANGE_GIFTS[this.editingCellIndex % DEFAULT_EXCHANGE_GIFTS.length];
-      const prizeName = document.getElementById('input-cell-prize-name').value.trim() || fallback.name;
+      const prizeName = rawName || (cell.prizeImage ? '' : fallback.name);
 
       cell.prizeType = prizeType;
       cell.prizeName = prizeName;
       this.updateCellAndSync(this.editingCellIndex, true);
-      this.showToast(`第 ${String(this.editingCellIndex + 1).padStart(2, '0')} 格已設為「${prizeName}」`);
+      const displayLabel = prizeName || '自訂禮物圖片';
+      this.showToast(`第 ${String(this.editingCellIndex + 1).padStart(2, '0')} 格已設為「${displayLabel}」`);
     });
 
     document.getElementById('btn-finish-setup').addEventListener('click', () => {
@@ -429,9 +586,7 @@ class PokeBoxApp {
       this.updateBadge('status-autorotate', this.autoRotate);
     });
     document.getElementById('menu-reset-camera').addEventListener('click', () => {
-      this.camera.position.set(0, 4.8, 5.6);
-      this.controls.target.set(0, 0.45, 0);
-      this.controls.update();
+      this.resetCameraView();
       moreDropdown.classList.add('hidden');
     });
 
@@ -459,9 +614,7 @@ class PokeBoxApp {
           this.updateBadge('status-autorotate', false);
           document.getElementById('textarea-batch-prizes').value = '';
           document.getElementById('custom-grid-row').classList.add('hidden');
-          this.camera.position.set(0, 4.8, 5.6);
-          this.controls.target.set(0, 0.45, 0);
-          this.controls.update();
+          this.resetCameraView();
           this.hideRevealCard();
           this.rebuildAndSync(true);
           this.showToast('已一鍵清除全部設定並重設為初始盲盒（可按復原找回）。');
@@ -543,6 +696,11 @@ class PokeBoxApp {
         return;
       }
       if (e.key === 'Escape') {
+        const cropModal = document.getElementById('crop-modal');
+        if (!cropModal.classList.contains('hidden')) {
+          this.closeCropModal();
+          return;
+        }
         const confirmModal = document.getElementById('confirm-modal');
         if (!confirmModal.classList.contains('hidden')) {
           this.hideConfirm();
@@ -567,6 +725,7 @@ class PokeBoxApp {
         const tag = document.activeElement?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
         if (!document.getElementById('confirm-modal').classList.contains('hidden')) return;
+        if (!document.getElementById('crop-modal').classList.contains('hidden')) return;
         e.preventDefault();
         this.pokeRandomCell();
       }
@@ -790,7 +949,7 @@ class PokeBoxApp {
       this.particles.emit(worldPos, 32, { speed: 4.5, spread: 0.95 });
       this.revealLogs.unshift({ cellNum: cellIdx + 1, prizeName: cell.prizeName });
       this.syncHistoryDrawer();
-      this.showRevealCard(cellIdx + 1, cell.prizeName);
+      this.showRevealCard(cellIdx + 1, cell.prizeName, cell.prizeImage);
       this.updateCellAndSync(cellIdx, true);
 
       const remaining = this.boxData.cells.filter((c) => !c.poked).length;
@@ -804,6 +963,118 @@ class PokeBoxApp {
     });
   }
 
+  clearSequenceTimers() {
+    this.sequenceTimers.forEach((id) => clearTimeout(id));
+    this.sequenceTimers = [];
+  }
+
+  pokeAllCells() {
+    this.clearSequenceTimers();
+    const unpoked = this.boxData.cells
+      .map((c, idx) => ({ c, idx }))
+      .filter((item) => !item.c.poked);
+    if (unpoked.length === 0) {
+      this.showToast('全部盲盒都已經抽完囉！');
+      return;
+    }
+
+    this.cameraShake = 0.11;
+    this.sound.playPoke(true);
+    unpoked.forEach(({ c, idx }) => {
+      c.poked = true;
+      this.revealLogs.unshift({ cellNum: idx + 1, prizeName: c.prizeName });
+      this.boxBuilder.updateCell(idx, this.boxData);
+    });
+    this.particles.emit(new THREE.Vector3(0, 1.25, 0), 95, { speed: 6.4, spread: 1.9 });
+    this.sound.playFanfare();
+    this.syncHistoryDrawer();
+    this.hideRevealCard();
+    this.syncPanelUI();
+    this.pushHistory();
+    this.saveState();
+  }
+
+  pokeAllSequentially() {
+    this.clearSequenceTimers();
+    const unpoked = this.boxData.cells
+      .map((c, idx) => ({ c, idx }))
+      .filter((item) => !item.c.poked);
+    if (unpoked.length === 0) {
+      this.showToast('全部盲盒都已經抽完囉！');
+      return;
+    }
+
+    this.hideRevealCard();
+    const stepMs = 220;
+    unpoked.forEach(({ c, idx }, order) => {
+      const timerId = setTimeout(() => {
+        if (c.poked) return;
+        c.poked = true;
+        this.cameraShake = 0.06;
+        this.sound.playPoke(true);
+
+        const cm = this.boxBuilder.cellMeshes[idx];
+        if (cm) {
+          const wp = new THREE.Vector3();
+          cm.foilMesh.getWorldPosition(wp);
+          this.particles.emit(wp, 24, { speed: 4.2, spread: 0.9 });
+        }
+
+        this.revealLogs.unshift({ cellNum: idx + 1, prizeName: c.prizeName });
+        this.syncHistoryDrawer();
+        this.updateCellAndSync(idx, order === unpoked.length - 1);
+
+        if (order === unpoked.length - 1) {
+          setTimeout(() => {
+            this.sound.playFanfare();
+            this.particles.emit(new THREE.Vector3(0, 1.3, 0), 85, { speed: 6.2, spread: 1.8 });
+          }, 220);
+        }
+      }, order * stepMs);
+      this.sequenceTimers.push(timerId);
+    });
+  }
+
+  resetCameraView() {
+    const isMobile = window.innerWidth < 900;
+    if (isMobile) {
+      this.camera.position.set(0, 6.2, 7.2);
+      this.controls.target.set(0, 0.1, 0.45);
+    } else {
+      this.camera.position.set(0, 4.8, 5.6);
+      this.controls.target.set(0, 0.45, 0);
+    }
+    this.controls.update();
+  }
+
+  repokeCellFromHistory(logIndex) {
+    const item = this.revealLogs[logIndex];
+    if (!item) return;
+    const cellIdx = item.cellNum - 1;
+    const cell = this.boxData.cells[cellIdx];
+    this.revealLogs.splice(logIndex, 1);
+    if (cell) {
+      cell.poked = false;
+      this.updateCellAndSync(cellIdx, true);
+    } else {
+      this.saveState();
+    }
+    this.syncHistoryDrawer();
+    this.hideRevealCard();
+    this.sound.playClick();
+    this.showToast(`第 ${String(item.cellNum).padStart(2, '0')} 格已蓋回封膜，可重新抽獎！`);
+  }
+
+  deleteHistoryLog(logIndex) {
+    const item = this.revealLogs[logIndex];
+    if (!item) return;
+    this.revealLogs.splice(logIndex, 1);
+    this.syncHistoryDrawer();
+    this.saveState();
+    this.sound.playClick();
+    this.showToast(`已刪除第 ${String(item.cellNum).padStart(2, '0')} 格的歷史紀錄。`);
+  }
+
   syncHistoryDrawer() {
     const listEl = document.getElementById('history-list');
     if (this.revealLogs.length === 0) {
@@ -811,20 +1082,61 @@ class PokeBoxApp {
       return;
     }
     listEl.innerHTML = '';
-    this.revealLogs.forEach((item) => {
+    this.revealLogs.forEach((item, logIdx) => {
       const row = document.createElement('div');
       row.className = 'history-item';
-      row.innerHTML = `<span class="num-pill">第 ${String(item.cellNum).padStart(2, '0')} 格</span><span class="gift-txt"></span>`;
-      row.querySelector('.gift-txt').textContent = item.prizeName;
+
+      const pill = document.createElement('span');
+      pill.className = 'num-pill';
+      pill.textContent = `第 ${String(item.cellNum).padStart(2, '0')} 格`;
+
+      const giftTxt = document.createElement('span');
+      giftTxt.className = 'gift-txt';
+      giftTxt.textContent = item.prizeName || '自訂禮物圖片';
+
+      const actions = document.createElement('div');
+      actions.className = 'history-item-actions';
+
+      const repokeBtn = document.createElement('button');
+      repokeBtn.className = 'history-action-btn repoke';
+      repokeBtn.title = '後悔恢復重抽（蓋回封膜）';
+      repokeBtn.setAttribute('aria-label', `恢復第 ${item.cellNum} 格重抽`);
+      repokeBtn.innerHTML = '<i class="fa-solid fa-rotate-left"></i>';
+      repokeBtn.addEventListener('click', () => this.repokeCellFromHistory(logIdx));
+
+      const delBtn = document.createElement('button');
+      delBtn.className = 'history-action-btn delete';
+      delBtn.title = '刪除此筆紀錄';
+      delBtn.setAttribute('aria-label', `刪除第 ${item.cellNum} 格紀錄`);
+      delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+      delBtn.addEventListener('click', () => this.deleteHistoryLog(logIdx));
+
+      actions.append(repokeBtn, delBtn);
+      row.append(pill, giftTxt, actions);
       listEl.appendChild(row);
     });
   }
 
-  showRevealCard(cellNum, prizeName) {
+  showRevealCard(cellNum, prizeName, prizeImage = null) {
     const card = document.getElementById('reveal-card');
     document.getElementById('reveal-cell-tag').textContent =
       `第 ${String(cellNum).padStart(2, '0')} 格交換禮物揭曉`;
-    document.getElementById('reveal-prize-name').textContent = prizeName;
+    const imgEl = document.getElementById('reveal-prize-img');
+    if (prizeImage) {
+      imgEl.src = prizeImage;
+      imgEl.classList.remove('hidden');
+    } else {
+      imgEl.removeAttribute('src');
+      imgEl.classList.add('hidden');
+    }
+    const nameEl = document.getElementById('reveal-prize-name');
+    const cleanName = (prizeName || '').trim();
+    if (prizeImage && !cleanName) {
+      nameEl.classList.add('hidden');
+    } else {
+      nameEl.textContent = cleanName || '神秘交換禮物';
+      nameEl.classList.remove('hidden');
+    }
     card.classList.remove('hidden');
   }
 
@@ -838,6 +1150,272 @@ class PokeBoxApp {
     document.getElementById('confirm-desc').textContent = desc;
     document.getElementById('confirm-modal').classList.remove('hidden');
     this.sound.playClick();
+  }
+
+  initCropper() {
+    this.cropState = {
+      img: null,
+      target: 'box', // 'box' | 'cell'
+      cellIdx: -1,
+      fitMode: 'cover', // 'cover' | 'contain' | 'stretch'
+      zoom: 1,
+      offsetX: 0,
+      offsetY: 0,
+      dragging: false,
+      lastX: 0,
+      lastY: 0
+    };
+
+    const modal = document.getElementById('crop-modal');
+    const canvas = document.getElementById('crop-preview-canvas');
+    const zoomRange = document.getElementById('crop-zoom-range');
+    const zoomVal = document.getElementById('crop-zoom-val');
+
+    const syncZoomUI = () => {
+      zoomRange.value = String(this.cropState.zoom);
+      zoomVal.textContent = `${this.cropState.zoom.toFixed(2)}×`;
+    };
+
+    document.getElementById('btn-crop-close').addEventListener('click', () => this.closeCropModal());
+    document.getElementById('btn-crop-cancel').addEventListener('click', () => this.closeCropModal());
+    document.getElementById('crop-backdrop').addEventListener('click', () => this.closeCropModal());
+
+    document.querySelectorAll('.crop-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.crop-mode-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        this.cropState.fitMode = btn.dataset.fit;
+        this.cropState.offsetX = 0;
+        this.cropState.offsetY = 0;
+        this.renderCropPreview();
+      });
+    });
+
+    zoomRange.addEventListener('input', (e) => {
+      this.cropState.zoom = Number(e.target.value) || 1;
+      syncZoomUI();
+      this.renderCropPreview();
+    });
+
+    document.getElementById('btn-crop-reset').addEventListener('click', () => {
+      this.cropState.zoom = 1;
+      this.cropState.offsetX = 0;
+      this.cropState.offsetY = 0;
+      syncZoomUI();
+      this.renderCropPreview();
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      this.cropState.dragging = true;
+      this.cropState.lastX = e.clientX;
+      this.cropState.lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!this.cropState.dragging) return;
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = canvas.width / Math.max(1, rect.width);
+      const scaleY = canvas.height / Math.max(1, rect.height);
+      this.cropState.offsetX += (e.clientX - this.cropState.lastX) * scaleX;
+      this.cropState.offsetY += (e.clientY - this.cropState.lastY) * scaleY;
+      this.cropState.lastX = e.clientX;
+      this.cropState.lastY = e.clientY;
+      this.renderCropPreview();
+    });
+
+    const stopDrag = (e) => {
+      if (!this.cropState.dragging) return;
+      this.cropState.dragging = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    };
+    canvas.addEventListener('pointerup', stopDrag);
+    canvas.addEventListener('pointercancel', stopDrag);
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.1 : -0.1;
+      this.cropState.zoom = Math.max(1, Math.min(3, +(this.cropState.zoom + delta).toFixed(2)));
+      syncZoomUI();
+      this.renderCropPreview();
+    }, { passive: false });
+
+    document.getElementById('btn-crop-apply').addEventListener('click', () => {
+      this.applyCroppedImage();
+      modal.classList.add('hidden');
+    });
+  }
+
+  openCropModal(img, target, cellIdx) {
+    this.cropState.img = img;
+    this.cropState.target = target;
+    this.cropState.cellIdx = cellIdx;
+    this.cropState.fitMode = 'cover';
+    this.cropState.zoom = 1;
+    this.cropState.offsetX = 0;
+    this.cropState.offsetY = 0;
+
+    document.querySelectorAll('.crop-mode-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.fit === 'cover');
+    });
+    document.getElementById('crop-zoom-range').value = '1';
+    document.getElementById('crop-zoom-val').textContent = '1.00×';
+    let titleHtml = `<i class="fa-solid fa-crop-simple"></i> 調整第 ${String(cellIdx + 1).padStart(2, '0')} 格封面`;
+    if (target === 'box') {
+      titleHtml = '<i class="fa-solid fa-crop-simple"></i> 調整整面封面圖片';
+    } else if (target === 'prize') {
+      titleHtml = `<i class="fa-solid fa-gift"></i> 調整第 ${String(cellIdx + 1).padStart(2, '0')} 格禮物圖片`;
+    }
+    document.getElementById('crop-title').innerHTML = titleHtml;
+
+    const canvas = document.getElementById('crop-preview-canvas');
+    if (target === 'box') {
+      const cols = this.boxData.cols || 3;
+      const rows = this.boxData.rows || 4;
+      const maxSide = 320;
+      if (cols >= rows) {
+        canvas.width = maxSide;
+        canvas.height = Math.max(120, Math.round(maxSide * (rows / cols)));
+      } else {
+        canvas.height = maxSide;
+        canvas.width = Math.max(120, Math.round(maxSide * (cols / rows)));
+      }
+    } else {
+      canvas.width = 300;
+      canvas.height = 300;
+    }
+
+    document.getElementById('crop-modal').classList.remove('hidden');
+    this.renderCropPreview();
+  }
+
+  closeCropModal() {
+    document.getElementById('crop-modal').classList.add('hidden');
+    this.cropState.img = null;
+  }
+
+  renderCropToCanvas(ctx, outW, outH, previewW, previewH) {
+    const { img, fitMode, zoom, offsetX, offsetY } = this.cropState;
+    if (!img) return;
+
+    ctx.fillStyle = '#faf6ef';
+    ctx.fillRect(0, 0, outW, outH);
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    const iw = img.naturalWidth || img.width || 1;
+    const ih = img.naturalHeight || img.height || 1;
+
+    let baseW = outW;
+    let baseH = outH;
+    if (fitMode === 'cover') {
+      const scale = Math.max(outW / iw, outH / ih);
+      baseW = iw * scale;
+      baseH = ih * scale;
+    } else if (fitMode === 'contain') {
+      const scale = Math.min(outW / iw, outH / ih);
+      baseW = iw * scale;
+      baseH = ih * scale;
+    }
+
+    const drawW = baseW * zoom;
+    const drawH = baseH * zoom;
+    const ratioX = outW / Math.max(1, previewW);
+    const ratioY = outH / Math.max(1, previewH);
+    const dx = (outW - drawW) / 2 + offsetX * ratioX;
+    const dy = (outH - drawH) / 2 + offsetY * ratioY;
+
+    ctx.drawImage(img, dx, dy, drawW, drawH);
+  }
+
+  renderCropPreview() {
+    const canvas = document.getElementById('crop-preview-canvas');
+    const ctx = canvas.getContext('2d');
+    this.renderCropToCanvas(ctx, canvas.width, canvas.height, canvas.width, canvas.height);
+
+    // 整面大圖模式時繪製切格輔助虛線
+    if (this.cropState.target === 'box') {
+      const cols = this.boxData.cols || 3;
+      const rows = this.boxData.rows || 4;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      for (let c = 1; c < cols; c++) {
+        const x = (canvas.width / cols) * c;
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let r = 1; r < rows; r++) {
+        const y = (canvas.height / rows) * r;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  applyCroppedImage() {
+    const previewCanvas = document.getElementById('crop-preview-canvas');
+    const { target, cellIdx } = this.cropState;
+    const outCanvas = document.createElement('canvas');
+
+    if (target === 'box') {
+      const cols = this.boxData.cols || 3;
+      const rows = this.boxData.rows || 4;
+      outCanvas.width = Math.min(1600, cols * 320);
+      outCanvas.height = Math.min(1600, rows * 320);
+    } else {
+      outCanvas.width = 320;
+      outCanvas.height = 320;
+    }
+
+    const outCtx = outCanvas.getContext('2d');
+    this.renderCropToCanvas(
+      outCtx,
+      outCanvas.width,
+      outCanvas.height,
+      previewCanvas.width,
+      previewCanvas.height
+    );
+
+    if (target === 'prize') {
+      const dataUrl = outCanvas.toDataURL('image/jpeg', 0.88);
+      const cell = this.boxData.cells[cellIdx];
+      if (cell) {
+        cell.prizeImage = dataUrl;
+        const isBuiltinName = DEFAULT_EXCHANGE_GIFTS.some((g) => g.name === cell.prizeName);
+        if (isBuiltinName) {
+          cell.prizeName = '';
+          if (this.editingCellIndex === cellIdx) {
+            document.getElementById('input-cell-prize-name').value = '';
+          }
+        }
+        this.saveState();
+        this.showToast(`已為第 ${String(cellIdx + 1).padStart(2, '0')} 格設定開獎禮物圖片！`);
+      }
+      return;
+    }
+
+    const croppedImg = new Image();
+    croppedImg.onload = () => {
+      if (target === 'box') {
+        this.boxBuilder.setCustomCoverImage(croppedImg);
+        this.boxData.coverTheme = 'custom';
+        this.rebuildAndSync(true);
+        this.showToast('已套用自訂封面圖片並自動切割到每個格子！');
+      } else {
+        this.boxBuilder.setCellCustomImage(cellIdx, croppedImg);
+        this.updateCellAndSync(cellIdx, false);
+        this.showToast(`已為第 ${String(cellIdx + 1).padStart(2, '0')} 格換上專屬封面圖！`);
+      }
+    };
+    croppedImg.src = outCanvas.toDataURL('image/png');
   }
 
   hideConfirm() {
@@ -1116,6 +1694,9 @@ class PokeBoxApp {
     this.pokeFinger.update(dt);
     this.boxBuilder.update(dt);
     this.particles.update(dt);
+    if (this.deskProps) {
+      this.deskProps.update(performance.now() * 0.001);
+    }
 
     if (this.ambientDust) {
       this.ambientDust.rotation.y += dt * 0.035;

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 /**
  * 4 種溫潤木質調盒身配色
@@ -13,64 +14,161 @@ export const WOOD_PALETTES = [
 const THEME_CONFIGS = {
   retro: {
     bgs: ['#fef3c7', '#fde68a', '#fed7aa', '#ffedd5'],
-    accents: ['#e76f51', '#2a9d8f', '#d97706', '#b56576'],
-    label: 'GIFT'
+    accents: ['#e76f51', '#2a9d8f', '#d97706', '#b56576']
   },
   xmas: {
     bgs: ['#fee2e2', '#dcfce7', '#fef3c7'],
-    accents: ['#dc2626', '#16a34a', '#ca8a04'],
-    label: 'XMAS'
+    accents: ['#dc2626', '#16a34a', '#ca8a04']
   },
   kraft: {
     bgs: ['#e6ccb2', '#ddb892', '#ede0d4'],
-    accents: ['#7f5539', '#9c6644', '#b08968'],
-    label: 'NO.'
+    accents: ['#7f5539', '#9c6644', '#b08968']
   },
   animal: {
     bgs: ['#fef9c3', '#e0f2fe', '#fce7f3', '#dcfce7'],
-    accents: ['#f59e0b', '#0284c7', '#ec4899', '#22c55e'],
-    label: 'LUCKY'
+    accents: ['#f59e0b', '#0284c7', '#ec4899', '#22c55e']
   }
 };
 
 /**
- * 程序化產生木紋材質貼圖
+ * 程序化產生高畫質木紋材質貼圖與對應凹凸貼圖 (512x512)
  */
+export function createWoodMaterialMaps(baseHex, grainHex) {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  bctx.fillStyle = '#c8c8c8';
+  bctx.fillRect(0, 0, size, size);
+
+  // 主要曲線木紋與凹凸溝槽
+  for (let i = 0; i < 68; i++) {
+    const y = (i / 68) * size;
+    const lw = 1.2 + (i % 4) * 0.9;
+    const amp1 = Math.sin(i * 0.7) * 9;
+    const amp2 = Math.cos(i * 0.5) * 9;
+
+    ctx.beginPath();
+    ctx.strokeStyle = grainHex;
+    ctx.globalAlpha = 0.14 + (i % 3) * 0.06;
+    ctx.lineWidth = lw;
+    ctx.moveTo(0, y);
+    ctx.bezierCurveTo(size * 0.33, y + amp1, size * 0.66, y - amp2, size, y);
+    ctx.stroke();
+
+    bctx.beginPath();
+    bctx.strokeStyle = i % 2 === 0 ? '#7a7a7a' : '#969696';
+    bctx.globalAlpha = 0.45;
+    bctx.lineWidth = lw;
+    bctx.moveTo(0, y);
+    bctx.bezierCurveTo(size * 0.33, y + amp1, size * 0.66, y - amp2, size, y);
+    bctx.stroke();
+  }
+
+  // 細微木質導管短紋
+  ctx.globalAlpha = 0.12;
+  bctx.globalAlpha = 0.25;
+  for (let j = 0; j < 260; j++) {
+    const x = (Math.sin(j * 12.9898) * 0.5 + 0.5) * size;
+    const y = (Math.cos(j * 78.233) * 0.5 + 0.5) * size;
+    const len = 10 + (j % 24);
+    ctx.fillStyle = grainHex;
+    ctx.fillRect(x, y, len, 1.2);
+    bctx.fillStyle = '#5c5c5c';
+    bctx.fillRect(x, y, len, 1.2);
+  }
+  ctx.globalAlpha = 1;
+  bctx.globalAlpha = 1;
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.anisotropy = 8;
+
+  return { map, bumpMap };
+}
+
 export function createWoodTexture(baseHex, grainHex) {
+  return createWoodMaterialMaps(baseHex, grainHex).map;
+}
+
+let sharedPaperBumpTex = null;
+function getSharedPaperBumpTexture() {
+  if (sharedPaperBumpTex) return sharedPaperBumpTex;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = baseHex;
+  ctx.fillStyle = '#b4b4b4';
   ctx.fillRect(0, 0, 256, 256);
 
-  ctx.strokeStyle = grainHex;
-  ctx.globalAlpha = 0.28;
-  for (let i = 0; i < 42; i++) {
+  // 手作和紙微纖維紋理
+  for (let i = 0; i < 480; i++) {
+    const x = Math.random() * 256;
+    const y = Math.random() * 256;
+    const len = 4 + Math.random() * 14;
+    const angle = Math.random() * Math.PI * 2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(255,255,255,0.22)' : 'rgba(90,90,90,0.2)';
+    ctx.lineWidth = 0.8;
     ctx.beginPath();
-    const y = (i / 42) * 256;
-    ctx.lineWidth = 1 + (i % 3);
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(85, y + Math.sin(i) * 6, 170, y - Math.cos(i) * 6, 256, y);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(angle) * len, y + Math.sin(angle) * len);
     ctx.stroke();
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  sharedPaperBumpTex = new THREE.CanvasTexture(canvas);
+  sharedPaperBumpTex.wrapS = THREE.RepeatWrapping;
+  sharedPaperBumpTex.wrapT = THREE.RepeatWrapping;
+  sharedPaperBumpTex.userData = { shared: true };
+  return sharedPaperBumpTex;
+}
+
+let sharedContactShadowTex = null;
+function getSharedContactShadowTexture() {
+  if (sharedContactShadowTex) return sharedContactShadowTex;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(128, 128, 30, 128, 128, 126);
+  grad.addColorStop(0, 'rgba(32, 18, 8, 0.42)');
+  grad.addColorStop(0.65, 'rgba(32, 18, 8, 0.16)');
+  grad.addColorStop(1, 'rgba(32, 18, 8, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  sharedContactShadowTex = new THREE.CanvasTexture(canvas);
+  sharedContactShadowTex.userData = { shared: true };
+  return sharedContactShadowTex;
 }
 
 /**
  * 產生單格封面封膜貼圖（支援 4 種主題 + 自訂上傳封面圖片自動切格 + 撕裂破洞）
  */
-function createFoilCellTexture({ cellNumber, col, row, cols, rows, theme, customImage, cellCustomImage, poked }) {
+function createFoilCellTexture({ cellNumber, col, row, cols, rows, theme, customImage, cellCustomImage, mascotImage, poked }) {
   const canvas = document.createElement('canvas');
-  canvas.width = 160;
-  canvas.height = 160;
+  canvas.width = 320;
+  canvas.height = 320;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
 
   const cfg = THEME_CONFIGS[theme] || THEME_CONFIGS.retro;
   const bgHex = cfg.bgs[(cellNumber - 1) % cfg.bgs.length];
@@ -124,21 +222,28 @@ function createFoilCellTexture({ cellNumber, col, row, cols, rows, theme, custom
 
     if (!poked) {
       ctx.fillStyle = accentHex;
-      ctx.globalAlpha = 0.2;
+      ctx.globalAlpha = 0.16;
       ctx.beginPath();
-      ctx.arc(80, 80, 48, 0, Math.PI * 2);
+      ctx.arc(80, 84, 50, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
 
+      const mw = mascotImage ? (mascotImage.naturalWidth || mascotImage.width || 0) : 0;
+      const mh = mascotImage ? (mascotImage.naturalHeight || mascotImage.height || 0) : 0;
+      const hasMascot = Boolean(mascotImage && mw > 0 && mh > 0);
+      if (hasMascot) {
+        const maxSide = 46;
+        const ratio = mw / mh;
+        const dw = ratio >= 1 ? maxSide : maxSide * ratio;
+        const dh = ratio >= 1 ? maxSide / ratio : maxSide;
+        ctx.drawImage(mascotImage, 80 - dw / 2, 46 - dh / 2, dw, dh);
+      }
+
       ctx.fillStyle = '#3f2a1d';
-      ctx.font = 'bold 46px sans-serif';
+      ctx.font = 'bold 42px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(cellNumber).padStart(2, '0'), 80, 76);
-
-      ctx.font = 'bold 15px sans-serif';
-      ctx.fillStyle = accentHex;
-      ctx.fillText(cfg.label, 80, 122);
+      ctx.fillText(String(cellNumber).padStart(2, '0'), 80, hasMascot ? 103 : 80);
     }
   }
 
@@ -164,6 +269,7 @@ function createFoilCellTexture({ cellNumber, col, row, cols, rows, theme, custom
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
   return { tex, flapColor: bgHex };
 }
 
@@ -267,6 +373,57 @@ export class PokeBoxBuilder {
     this.cellImageMap = new Map(); // cellIndex -> HTMLImageElement
     this.hoveredCellIndex = -1;
     this.boxHeight = 0.86;
+    this.lastBoxData = null;
+
+    this.mascotImage = null;
+    this.loadCleanMascotSvg();
+  }
+
+  /**
+   * 預載 LiyuChillGuy.svg 並清除 Adobe Illustrator 的 foreignObject，
+   * 預先繪製為 128x128 離屏畫布，避免污染 Canvas 導致 WebGL 拒絕上傳貼圖
+   */
+  async loadCleanMascotSvg() {
+    try {
+      const res = await fetch('image/LiyuChillGuy.svg');
+      if (!res.ok) return;
+      let svgText = await res.text();
+      svgText = svgText
+        .replace(/<foreignObject[\s\S]*?<\/foreignObject>/gi, '')
+        .replace(/<i:pgf[\s\S]*?<\/i:pgf>/gi, '');
+
+      const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const raster = document.createElement('canvas');
+          raster.width = 256;
+          raster.height = 256;
+          const rctx = raster.getContext('2d');
+          rctx.imageSmoothingEnabled = true;
+          rctx.imageSmoothingQuality = 'high';
+          const ratio = (img.naturalWidth || 256) / (img.naturalHeight || 256);
+          const dw = ratio >= 1 ? 240 : 240 * ratio;
+          const dh = ratio >= 1 ? 240 / ratio : 240;
+          rctx.drawImage(img, (256 - dw) / 2, (256 - dh) / 2, dw, dh);
+          // 測試是否為乾淨無污染的畫布
+          raster.toDataURL('image/png');
+          this.mascotImage = raster;
+          if (this.lastBoxData && this.cellMeshes.length > 0) {
+            this.cellMeshes.forEach((_, idx) => this.updateCell(idx, this.lastBoxData));
+          }
+        } catch {
+          // 若仍受瀏覽器安全限制則維持無圖示，確保封膜正常顯示
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      };
+      img.onerror = () => URL.revokeObjectURL(url);
+      img.src = url;
+    } catch {
+      // 忽略載入失敗
+    }
   }
 
   setHoveredCell(cellIdx) {
@@ -294,7 +451,8 @@ export class PokeBoxBuilder {
       if (child.material) {
         const materials = Array.isArray(child.material) ? child.material : [child.material];
         materials.forEach((mat) => {
-          if (mat.map) mat.map.dispose();
+          if (mat.map && !mat.map.userData?.shared) mat.map.dispose();
+          if (mat.bumpMap && !mat.bumpMap.userData?.shared) mat.bumpMap.dispose();
           mat.dispose();
         });
       }
@@ -302,6 +460,7 @@ export class PokeBoxBuilder {
   }
 
   rebuild(boxData) {
+    this.lastBoxData = boxData;
     while (this.rootGroup.children.length > 0) {
       const child = this.rootGroup.children[0];
       this.rootGroup.remove(child);
@@ -325,19 +484,39 @@ export class PokeBoxBuilder {
     const boxW = innerW + wallThick * 2;
     const boxD = innerD + wallThick * 2;
 
-    const woodTex = createWoodTexture(palette.body, palette.grain);
+    // 底部柔和接觸陰影（Contact Shadow）
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(boxW * 1.18, boxD * 1.18),
+      new THREE.MeshBasicMaterial({
+        map: getSharedContactShadowTexture(),
+        transparent: true,
+        depthWrite: false,
+        opacity: 0.75
+      })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.004;
+    this.rootGroup.add(contactShadow);
+
+    const woodMaps = createWoodMaterialMaps(palette.body, palette.grain);
     const bodyMat = new THREE.MeshStandardMaterial({
-      map: woodTex,
-      roughness: 0.65,
-      metalness: 0.04
+      map: woodMaps.map,
+      bumpMap: woodMaps.bumpMap,
+      bumpScale: 0.014,
+      roughness: 0.56,
+      metalness: 0.04,
+      envMapIntensity: 0.75
     });
     const dividerMat = new THREE.MeshStandardMaterial({
       color: palette.divider,
-      roughness: 0.75,
-      metalness: 0.02
+      bumpMap: woodMaps.bumpMap,
+      bumpScale: 0.007,
+      roughness: 0.66,
+      metalness: 0.03,
+      envMapIntensity: 0.6
     });
 
-    const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(boxW, 0.12, boxD), bodyMat);
+    const baseMesh = new THREE.Mesh(new RoundedBoxGeometry(boxW, 0.12, boxD, 3, 0.016), bodyMat);
     baseMesh.position.y = 0.06;
     baseMesh.castShadow = true;
     baseMesh.receiveShadow = true;
@@ -350,7 +529,7 @@ export class PokeBoxBuilder {
       [boxW / 2 - wallThick / 2, boxHeight / 2, 0, wallThick, boxHeight, innerD]
     ];
     wallSpecs.forEach(([x, y, z, w, h, d]) => {
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bodyMat);
+      const wall = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, 0.018), bodyMat);
       wall.position.set(x, y, z);
       wall.castShadow = true;
       wall.receiveShadow = true;
@@ -360,20 +539,28 @@ export class PokeBoxBuilder {
     // 手工木盒上緣倒角壓條與正面黃銅銘牌裝飾
     const trimMat = new THREE.MeshStandardMaterial({
       color: palette.divider,
-      roughness: 0.5,
-      metalness: 0.1
+      roughness: 0.42,
+      metalness: 0.12,
+      envMapIntensity: 0.85
     });
-    const frontTrim = new THREE.Mesh(new THREE.BoxGeometry(boxW + 0.04, 0.05, 0.05), trimMat);
+    const frontTrim = new THREE.Mesh(new RoundedBoxGeometry(boxW + 0.04, 0.05, 0.05, 2, 0.01), trimMat);
     frontTrim.position.set(0, boxHeight - 0.02, boxD / 2);
+    frontTrim.castShadow = true;
     const backTrim = frontTrim.clone();
     backTrim.position.z = -boxD / 2;
     this.rootGroup.add(frontTrim, backTrim);
 
     const brassPlate = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.18, 0.025),
-      new THREE.MeshStandardMaterial({ color: 0xd4af37, roughness: 0.25, metalness: 0.8 })
+      new RoundedBoxGeometry(0.68, 0.18, 0.026, 2, 0.005),
+      new THREE.MeshStandardMaterial({
+        color: 0xd9b343,
+        roughness: 0.22,
+        metalness: 0.88,
+        envMapIntensity: 1.35
+      })
     );
-    brassPlate.position.set(0, boxHeight * 0.48, boxD / 2 + 0.01);
+    brassPlate.position.set(0, boxHeight * 0.48, boxD / 2 + 0.012);
+    brassPlate.castShadow = true;
     this.rootGroup.add(brassPlate);
 
     const divH = boxHeight - 0.18;
@@ -392,6 +579,8 @@ export class PokeBoxBuilder {
       div.receiveShadow = true;
       this.rootGroup.add(div);
     }
+
+    const paperBump = getSharedPaperBumpTexture();
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -419,13 +608,17 @@ export class PokeBoxBuilder {
           theme,
           customImage: this.customCoverImage,
           cellCustomImage: this.cellImageMap.get(cellIdx) || null,
+          mascotImage: this.mascotImage,
           poked: cellState.poked
         });
 
         const foilMat = new THREE.MeshStandardMaterial({
           map: foilTex,
+          bumpMap: paperBump,
+          bumpScale: 0.004,
           transparent: true,
-          roughness: 0.82,
+          roughness: 0.84,
+          metalness: 0.01,
           emissive: new THREE.Color(0xf59e0b),
           emissiveIntensity: 0,
           side: THREE.DoubleSide
@@ -490,6 +683,7 @@ export class PokeBoxBuilder {
       theme,
       customImage: this.customCoverImage,
       cellCustomImage: this.cellImageMap.get(cellIdx) || null,
+      mascotImage: this.mascotImage,
       poked: cellState.poked
     });
 
@@ -498,6 +692,7 @@ export class PokeBoxBuilder {
     }
     cm.foilMesh.material.map = newFoilTex;
     cm.foilMesh.material.needsUpdate = true;
+    cm.foilMesh.rotation.set(-Math.PI / 2, 0, 0);
     cm.foilMesh.userData.poked = cellState.poked;
 
     if (cm.prizeType !== cellState.prizeType) {
@@ -514,9 +709,11 @@ export class PokeBoxBuilder {
     cm.prizeMesh.visible = cellState.poked;
     if (cellState.poked && !cm.poked) {
       cm.popTime = 0;
+      cm.prizeMesh.rotation.set(0, 0, 0);
     } else if (!cellState.poked) {
       cm.popTime = -1;
       cm.prizeMesh.position.y = 0.35;
+      cm.prizeMesh.rotation.set(0, 0, 0);
     }
 
     if (cellState.poked && !cm.flapsGroup) {
@@ -606,8 +803,12 @@ export class PokeBoxBuilder {
       snout.position.set(0, 0.12, 0.1);
       const nose = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), darkMat);
       nose.position.set(0, 0.135, 0.145);
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 10), darkMat);
+      eyeL.position.set(-0.046, 0.168, 0.108);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.046;
 
-      group.add(body, belly, head, earL, earR, snout, nose);
+      group.add(body, belly, head, earL, earR, snout, nose, eyeL, eyeR);
     } else if (prizeType === 2) {
       // 可愛木雕小鴨
       const body = new THREE.Mesh(
@@ -625,58 +826,110 @@ export class PokeBoxBuilder {
       );
       beak.rotation.x = Math.PI / 2;
       beak.position.set(0, 0.17, 0.16);
-      group.add(body, head, beak);
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.18 });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.017, 10, 10), eyeMat);
+      eyeL.position.set(-0.048, 0.21, 0.128);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.048;
+      group.add(body, head, beak, eyeL, eyeR);
     } else if (prizeType === 3) {
-      // 膠囊扭蛋球
-      const top = new THREE.Mesh(
-        new THREE.SphereGeometry(0.17, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25 })
-      );
-      const bottom = new THREE.Mesh(
-        new THREE.SphereGeometry(0.17, 16, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.25 })
-      );
-      const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.175, 0.175, 0.04, 16),
-        new THREE.MeshStandardMaterial({ color: 0x292524 })
-      );
-      group.add(top, bottom, band);
+      // 祈福木質達摩（梨形輪廓 + 貼合平順臉龐 + 手工漆器清漆質感）
+      const redMat = new THREE.MeshPhysicalMaterial({
+        color: 0xb93829,
+        roughness: 0.28,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.14,
+        envMapIntensity: 1.15
+      });
+      const faceMat = new THREE.MeshPhysicalMaterial({
+        color: 0xfaf2e1,
+        roughness: 0.42,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.2
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xd9b343,
+        roughness: 0.22,
+        metalness: 0.85,
+        envMapIntensity: 1.35
+      });
+      const inkMat = new THREE.MeshStandardMaterial({ color: 0x241c16, roughness: 0.25 });
+      const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3 });
+
+      const pearPoints = [
+        new THREE.Vector2(0.0, -0.16),
+        new THREE.Vector2(0.115, -0.155),
+        new THREE.Vector2(0.162, -0.10),
+        new THREE.Vector2(0.168, -0.04),
+        new THREE.Vector2(0.154, 0.03),
+        new THREE.Vector2(0.136, 0.09),
+        new THREE.Vector2(0.105, 0.145),
+        new THREE.Vector2(0.055, 0.174),
+        new THREE.Vector2(0.0, 0.18)
+      ];
+      const body = new THREE.Mesh(new THREE.LatheGeometry(pearPoints, 24), redMat);
+
+      // 白色臉龐內嵌貼合梨形正面，避免凸出
+      const face = new THREE.Mesh(new THREE.SphereGeometry(0.138, 20, 16), faceMat);
+      face.scale.set(0.86, 0.72, 0.92);
+      face.position.set(0, 0.048, 0.025);
+
+      const bellyBand = new THREE.Mesh(new THREE.CylinderGeometry(0.164, 0.169, 0.024, 24), goldMat);
+      bellyBand.position.set(0, -0.072, 0);
+
+      const eyeScleraL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 12), eyeWhiteMat);
+      eyeScleraL.scale.set(1, 1, 0.35);
+      eyeScleraL.position.set(-0.04, 0.048, 0.145);
+      const eyeScleraR = eyeScleraL.clone();
+      eyeScleraR.position.x = 0.04;
+
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.021, 12, 12), inkMat);
+      eyeL.scale.set(1, 1, 0.42);
+      eyeL.position.set(-0.04, 0.048, 0.148);
+      const eyeR = eyeL.clone();
+      eyeR.position.x = 0.04;
+
+      const browL = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.013, 0.008), inkMat);
+      browL.position.set(-0.04, 0.088, 0.14);
+      browL.rotation.z = 0.22;
+      const browR = browL.clone();
+      browR.position.x = 0.04;
+      browR.rotation.z = -0.22;
+
+      group.add(body, face, bellyBand, eyeScleraL, eyeScleraR, eyeL, eyeR, browL, browR);
     } else if (prizeType === 4) {
       // 緞帶小禮盒
       const box = new THREE.Mesh(
         new THREE.BoxGeometry(0.24, 0.22, 0.24),
-        new THREE.MeshStandardMaterial({ color: 0xec4899, roughness: 0.4 })
+        new THREE.MeshPhysicalMaterial({ color: 0xec4899, roughness: 0.36, clearcoat: 0.35, envMapIntensity: 1.0 })
       );
-      const rib1 = new THREE.Mesh(
-        new THREE.BoxGeometry(0.255, 0.23, 0.05),
-        new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.3 })
-      );
-      const rib2 = new THREE.Mesh(
-        new THREE.BoxGeometry(0.05, 0.23, 0.255),
-        new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.3 })
-      );
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.24, metalness: 0.45, envMapIntensity: 1.25 });
+      const rib1 = new THREE.Mesh(new THREE.BoxGeometry(0.255, 0.23, 0.05), ribMat);
+      const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.23, 0.255), ribMat);
       group.add(box, rib1, rib2);
     } else if (prizeType === 5) {
       // 黃金幸運星
       const star = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.19, 0),
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           color: 0xfacc15,
           emissive: 0xca8a04,
-          emissiveIntensity: 0.25,
-          roughness: 0.2,
-          metalness: 0.65
+          emissiveIntensity: 0.18,
+          roughness: 0.16,
+          metalness: 0.88,
+          clearcoat: 0.65,
+          envMapIntensity: 1.45
         })
       );
       group.add(star);
     } else if (prizeType === 6) {
-      // Q 版二頭身可愛小老虎
-      const tigerMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.58 });
-      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.62 });
-      const stripeMat = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.45 });
-      const noseMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.4 });
-      const blushMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.6 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.15 });
+      // 招財虎爺公仔（溫潤手工塗裝質感）
+      const tigerMat = new THREE.MeshPhysicalMaterial({ color: 0xf59e0b, roughness: 0.42, clearcoat: 0.4, clearcoatRoughness: 0.22, envMapIntensity: 1.0 });
+      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.55 });
+      const stripeMat = new THREE.MeshStandardMaterial({ color: 0x3b2314, roughness: 0.4 });
+      const noseMat = new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.35 });
+      const blushMat = new THREE.MeshStandardMaterial({ color: 0xfda4af, roughness: 0.55 });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.12 });
 
       // 圓滾坐姿身體 + 奶白肚肚
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 14), tigerMat);
@@ -685,7 +938,6 @@ export class PokeBoxBuilder {
       const belly = new THREE.Mesh(new THREE.SphereGeometry(0.078, 14, 12), whiteMat);
       belly.position.set(0, -0.075, 0.055);
 
-      // 可愛小手與坐姿小腳
       const pawL = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 10), tigerMat);
       pawL.position.set(-0.095, -0.04, 0.06);
       const pawR = pawL.clone();
@@ -697,12 +949,10 @@ export class PokeBoxBuilder {
       const footR = footL.clone();
       footR.position.x = 0.068;
 
-      // Q 版大圓頭
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 18, 16), tigerMat);
       head.scale.set(1.08, 0.95, 1.0);
       head.position.y = 0.11;
 
-      // 雙耳 + 奶白內耳
       const earL = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), tigerMat);
       earL.position.set(-0.1, 0.215, 0.0);
       const earInnerL = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 10), whiteMat);
@@ -712,7 +962,6 @@ export class PokeBoxBuilder {
       const earInnerR = earInnerL.clone();
       earInnerR.position.x = 0.1;
 
-      // 亮晶晶大眼 + 粉紅腮紅
       const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.021, 10, 10), eyeMat);
       eyeL.position.set(-0.052, 0.125, 0.12);
       const eyeR = eyeL.clone();
@@ -724,7 +973,6 @@ export class PokeBoxBuilder {
       const blushR = blushL.clone();
       blushR.position.x = 0.085;
 
-      // 貓科雙圓嘴吻 + 粉紅小鼻
       const muzzleL = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), whiteMat);
       muzzleL.position.set(-0.022, 0.085, 0.122);
       const muzzleR = muzzleL.clone();
@@ -733,7 +981,6 @@ export class PokeBoxBuilder {
       nose.scale.set(1.2, 0.85, 0.8);
       nose.position.set(0, 0.102, 0.145);
 
-      // 貼合頭型的圓弧「王」字額紋與臉頰虎紋
       const browTop = new THREE.Mesh(new THREE.CapsuleGeometry(0.008, 0.045, 4, 8), stripeMat);
       browTop.rotation.z = Math.PI / 2;
       browTop.position.set(0, 0.195, 0.102);
@@ -750,7 +997,6 @@ export class PokeBoxBuilder {
       cheekStripeR.rotation.z = -1.25;
       cheekStripeR.position.x = 0.122;
 
-      // 翹起的小尾巴
       const tail = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.11, 6, 10), tigerMat);
       tail.position.set(0, -0.04, -0.125);
       tail.rotation.x = -0.85;
@@ -761,11 +1007,11 @@ export class PokeBoxBuilder {
         eyeL, eyeR, blushL, blushR, muzzleL, muzzleR, nose,
         browTop, browMid, browVert, cheekStripeL, cheekStripeR, tail
       );
-    } else {
-      // 幸運小鯉魚（橘白雙色錦鯉）
-      const orangeMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.35 });
-      const whiteMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.35 });
-      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.2 });
+    } else if (prizeType === 7) {
+      // 快樂鯉魚公仔（陶瓷釉面光澤錦鯉）
+      const orangeMat = new THREE.MeshPhysicalMaterial({ color: 0xea580c, roughness: 0.25, clearcoat: 0.85, clearcoatRoughness: 0.14, envMapIntensity: 1.2 });
+      const whiteMat = new THREE.MeshPhysicalMaterial({ color: 0xfefce8, roughness: 0.25, clearcoat: 0.85, clearcoatRoughness: 0.14, envMapIntensity: 1.15 });
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.15 });
 
       const body = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12), orangeMat);
       body.scale.set(0.85, 0.95, 1.75);
@@ -794,7 +1040,103 @@ export class PokeBoxBuilder {
       eyeR.position.x = 0.065;
 
       group.add(body, patch, tail, finL, finR, dorsal, eyeL, eyeR);
+    } else if (prizeType === 8) {
+      // 暖心香氛蠟燭（陶瓷霧面釉杯）
+      const cup = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.13, 0.11, 0.18, 18),
+        new THREE.MeshPhysicalMaterial({ color: 0xe6d5c3, roughness: 0.38, clearcoat: 0.55, clearcoatRoughness: 0.22, envMapIntensity: 1.0 })
+      );
+      cup.position.y = -0.03;
+      const wax = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.115, 0.115, 0.03, 16),
+        new THREE.MeshStandardMaterial({ color: 0xfff8eb, roughness: 0.45 })
+      );
+      wax.position.y = 0.055;
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.032, 0.085, 10),
+        new THREE.MeshStandardMaterial({
+          color: 0xfbbf24,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.85,
+          roughness: 0.2
+        })
+      );
+      flame.position.y = 0.125;
+      group.add(cup, wax, flame);
+    } else if (prizeType === 9) {
+      // 迷你盆栽小樹
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.115, 0.08, 0.12, 14),
+        new THREE.MeshStandardMaterial({ color: 0xb86246, roughness: 0.68, envMapIntensity: 0.7 })
+      );
+      pot.position.y = -0.1;
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.028, 0.035, 0.14, 10),
+        new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.82 })
+      );
+      trunk.position.y = 0.01;
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x4d7c4f, roughness: 0.62, envMapIntensity: 0.75 });
+      const crown1 = new THREE.Mesh(new THREE.SphereGeometry(0.125, 14, 12), leafMat);
+      crown1.position.set(0, 0.11, 0);
+      const crown2 = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), leafMat);
+      crown2.position.set(0.06, 0.15, 0.03);
+      group.add(pot, trunk, crown1, crown2);
+    } else if (prizeType === 10) {
+      // 復古木紋相機（胡桃木機身 + 髮絲紋金屬 + 藍膜玻璃鏡片）
+      const camBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.18, 0.11),
+        new THREE.MeshStandardMaterial({ color: 0x5c3d28, roughness: 0.52, envMapIntensity: 0.85 })
+      );
+      const topPlate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.285, 0.055, 0.115),
+        new THREE.MeshStandardMaterial({ color: 0xd6cfc7, roughness: 0.24, metalness: 0.82, envMapIntensity: 1.35 })
+      );
+      topPlate.position.y = 0.085;
+      const lensRing = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.068, 0.068, 0.07, 16),
+        new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.28, metalness: 0.7, envMapIntensity: 1.25 })
+      );
+      lensRing.rotation.x = Math.PI / 2;
+      lensRing.position.set(0, -0.005, 0.075);
+      const glass = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.045, 0.075, 14),
+        new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, roughness: 0.06, metalness: 0.25, clearcoat: 1.0, envMapIntensity: 1.5 })
+      );
+      glass.rotation.x = Math.PI / 2;
+      glass.position.set(0, -0.005, 0.078);
+      const shutter = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 0.02, 0.03, 10),
+        new THREE.MeshStandardMaterial({ color: 0xd9b343, roughness: 0.22, metalness: 0.85, envMapIntensity: 1.3 })
+      );
+      shutter.position.set(0.09, 0.12, 0);
+      group.add(camBody, topPlate, lensRing, glass, shutter);
+    } else {
+      // 日系抹茶茶碗（手作窯變釉陶碗）
+      const bowl = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.095, 0.14, 18),
+        new THREE.MeshPhysicalMaterial({ color: 0x44403c, roughness: 0.45, clearcoat: 0.55, clearcoatRoughness: 0.25, envMapIntensity: 1.0 })
+      );
+      bowl.position.y = -0.02;
+      const tea = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.132, 0.132, 0.02, 18),
+        new THREE.MeshPhysicalMaterial({ color: 0x65a30d, roughness: 0.22, clearcoat: 0.7, envMapIntensity: 1.0 })
+      );
+      tea.position.y = 0.045;
+      const foam = new THREE.Mesh(
+        new THREE.SphereGeometry(0.045, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xecfccb, roughness: 0.65 })
+      );
+      foam.scale.set(1.2, 0.3, 1.2);
+      foam.position.set(0.02, 0.056, 0.02);
+      group.add(bowl, tea, foam);
     }
+
+    group.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+    });
 
     return group;
   }
@@ -821,4 +1163,203 @@ export class PokeBoxBuilder {
       }
     });
   }
+}
+
+/**
+ * 建立木桌四周的午後療癒紓壓裝飾小物（咖啡杯、點心盤、盆栽蠟燭、便條本與原木積木）
+ */
+export function createHealingDeskProps(scene) {
+  const propsGroup = new THREE.Group();
+
+  // 1. 左後方：木質杯墊 + 陶瓷咖啡杯 + 手工點心盤
+  const coffeeSet = new THREE.Group();
+  coffeeSet.position.set(-3.3, 0, -2.2);
+
+  const coaster = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.44, 0.04, 24),
+    new THREE.MeshStandardMaterial({ color: 0x8b5e3c, roughness: 0.7 })
+  );
+  coaster.position.y = 0.02;
+
+  const mugMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf7f2e7,
+    roughness: 0.25,
+    clearcoat: 0.8,
+    clearcoatRoughness: 0.15
+  });
+  const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.48, 24), mugMat);
+  mug.position.y = 0.28;
+
+  const handle = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.035, 10, 18, Math.PI), mugMat);
+  handle.rotation.z = -Math.PI / 2;
+  handle.position.set(0.27, 0.29, 0);
+
+  const coffee = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.245, 0.245, 0.02, 22),
+    new THREE.MeshPhysicalMaterial({ color: 0x3e2214, roughness: 0.12, clearcoat: 0.9 })
+  );
+  coffee.position.y = 0.48;
+
+  const plate = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.38, 0.05, 24),
+    new THREE.MeshStandardMaterial({ color: 0xc2956e, roughness: 0.6 })
+  );
+  plate.position.set(0.85, 0.025, 0.25);
+
+  const cookie1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.14, 0.07, 16),
+    new THREE.MeshStandardMaterial({ color: 0xd99b66, roughness: 0.8 })
+  );
+  cookie1.position.set(0.75, 0.085, 0.22);
+  const cookie2 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.13, 0.07, 16),
+    new THREE.MeshStandardMaterial({ color: 0x7a9e7e, roughness: 0.75 })
+  );
+  cookie2.position.set(0.98, 0.085, 0.32);
+
+  coffeeSet.add(coaster, mug, handle, coffee, plate, cookie1, cookie2);
+  propsGroup.add(coffeeSet);
+
+  // 2. 右後方：森系小盆栽 + 療癒香氛蠟燭
+  const plantSet = new THREE.Group();
+  plantSet.position.set(3.2, 0, -2.1);
+
+  const pot = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.32, 0.23, 0.36, 20),
+    new THREE.MeshStandardMaterial({ color: 0xb86246, roughness: 0.68 })
+  );
+  pot.position.y = 0.18;
+
+  const soil = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.29, 0.29, 0.04, 18),
+    new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.95 })
+  );
+  soil.position.y = 0.35;
+
+  const plantCrown = new THREE.Group();
+  plantCrown.position.y = 0.48;
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x4d7c4f, roughness: 0.62 });
+  const leafSpecs = [
+    [0, 0.12, 0, 0.24],
+    [-0.18, 0.02, 0.1, 0.17],
+    [0.18, 0.04, -0.08, 0.18],
+    [0.05, 0.06, 0.18, 0.16],
+    [-0.08, 0.08, -0.17, 0.16]
+  ];
+  leafSpecs.forEach(([x, y, z, r]) => {
+    const leaf = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 12), leafMat);
+    leaf.position.set(x, y, z);
+    plantCrown.add(leaf);
+  });
+
+  const candleCup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.2, 0.18, 0.28, 20),
+    new THREE.MeshPhysicalMaterial({ color: 0xeae0d0, roughness: 0.35, clearcoat: 0.55 })
+  );
+  candleCup.position.set(-0.72, 0.14, 0.35);
+
+  const candleWax = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.18, 0.03, 18),
+    new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.45 })
+  );
+  candleWax.position.set(-0.72, 0.27, 0.35);
+
+  const flame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.045, 0.13, 10),
+    new THREE.MeshStandardMaterial({
+      color: 0xfde047,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 1.1,
+      roughness: 0.15
+    })
+  );
+  flame.position.set(-0.72, 0.37, 0.35);
+
+  const candleLight = new THREE.PointLight(0xffb347, 0.45, 3.2);
+  candleLight.position.set(-0.72, 0.52, 0.35);
+
+  plantSet.add(pot, soil, plantCrown, candleCup, candleWax, flame, candleLight);
+  propsGroup.add(plantSet);
+
+  // 3. 左前方：原木積木 + 黃銅幸運星
+  const toySet = new THREE.Group();
+  toySet.position.set(-3.3, 0, 1.85);
+
+  const blockMat1 = new THREE.MeshStandardMaterial({ color: 0xd9a773, roughness: 0.58 });
+  const blockMat2 = new THREE.MeshStandardMaterial({ color: 0xa67c52, roughness: 0.62 });
+  const block1 = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.36, 0.36, 3, 0.03), blockMat1);
+  block1.position.set(0, 0.18, 0);
+  block1.rotation.y = 0.35;
+
+  const block2 = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.28, 0.28, 3, 0.025), blockMat2);
+  block2.position.set(0.04, 0.5, -0.02);
+  block2.rotation.y = -0.25;
+
+  const deskStar = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.18, 0),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xeab308,
+      roughness: 0.2,
+      metalness: 0.85,
+      clearcoat: 0.5
+    })
+  );
+  deskStar.position.set(0.55, 0.14, 0.28);
+  deskStar.rotation.set(0.4, 0.6, 0.2);
+
+  toySet.add(block1, block2, deskStar);
+  propsGroup.add(toySet);
+
+  // 4. 右前方：手作牛皮紙便條本 + 原木鉛筆
+  const noteSet = new THREE.Group();
+  noteSet.position.set(3.25, 0, 1.9);
+  noteSet.rotation.y = -0.28;
+
+  const padCover = new THREE.Mesh(
+    new RoundedBoxGeometry(0.95, 0.09, 0.72, 2, 0.015),
+    new THREE.MeshStandardMaterial({ color: 0xf7f1e3, roughness: 0.88 })
+  );
+  padCover.position.y = 0.045;
+
+  const pencilBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.032, 0.032, 0.85, 8),
+    new THREE.MeshStandardMaterial({ color: 0xc27d38, roughness: 0.55 })
+  );
+  pencilBody.rotation.z = Math.PI / 2;
+  pencilBody.rotation.y = 0.22;
+  pencilBody.position.set(0.05, 0.12, 0.08);
+
+  const pencilTip = new THREE.Mesh(
+    new THREE.ConeGeometry(0.032, 0.11, 8),
+    new THREE.MeshStandardMaterial({ color: 0x3e2723, roughness: 0.7 })
+  );
+  pencilTip.rotation.z = -Math.PI / 2;
+  pencilTip.rotation.y = 0.22;
+  pencilTip.position.set(0.51, 0.12, -0.02);
+
+  noteSet.add(padCover, pencilBody, pencilTip);
+  propsGroup.add(noteSet);
+
+  propsGroup.traverse((child) => {
+    if (child.isMesh) {
+      child.castShadow = true;
+      child.receiveShadow = true;
+    }
+  });
+
+  scene.add(propsGroup);
+
+  return {
+    group: propsGroup,
+    update(time) {
+      flame.scale.set(
+        1 + Math.sin(time * 9.5) * 0.08,
+        1 + Math.cos(time * 12.0) * 0.12,
+        1 + Math.sin(time * 8.0) * 0.08
+      );
+      candleLight.intensity = 0.42 + Math.sin(time * 11.0) * 0.07;
+      plantCrown.rotation.z = Math.sin(time * 1.4) * 0.025;
+      deskStar.rotation.y += 0.004;
+    }
+  };
 }
