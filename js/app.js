@@ -99,17 +99,17 @@ class PokeBoxApp {
     );
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 0.82;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
-    // 攝影棚級環境反射貼圖（讓黃銅、木蠟油與公仔漆面呈現真實高光）
+    // 攝影棚級環境反射貼圖（適度強度保留立體明暗對比）
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     pmremGenerator.compileEquirectangularShader();
     const roomEnv = new RoomEnvironment();
     this.scene.environment = pmremGenerator.fromScene(roomEnv, 0.04).texture;
-    this.scene.environmentIntensity = 0.62;
+    this.scene.environmentIntensity = 0.36;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
@@ -122,11 +122,11 @@ class PokeBoxApp {
     this.controls.target.set(0, isMobile ? 0.1 : 0.45, isMobile ? 0.45 : 0);
     this.controls.update();
 
-    const hemi = new THREE.HemisphereLight(0xfffbeb, 0x78350f, 0.65);
+    const hemi = new THREE.HemisphereLight(0xfffbeb, 0x6b3a14, 0.42);
     this.scene.add(hemi);
 
     // 主光（午後斜射暖陽）
-    const dirLight = new THREE.DirectionalLight(0xfff6ea, 1.45);
+    const dirLight = new THREE.DirectionalLight(0xfff6ea, 1.05);
     dirLight.position.set(4.5, 9.2, 5.2);
     dirLight.castShadow = true;
     const shadowRes = isMobile ? 1024 : 2048;
@@ -143,16 +143,16 @@ class PokeBoxApp {
     this.scene.add(dirLight);
 
     // 側逆輪廓光（勾勒木盒圓角倒角與 3D 公仔邊緣）
-    const rimLight = new THREE.DirectionalLight(0xffe4c4, 0.65);
+    const rimLight = new THREE.DirectionalLight(0xffe4c4, 0.4);
     rimLight.position.set(-5.5, 4.5, -5.0);
     this.scene.add(rimLight);
 
-    // 柔光補光（提亮正面暗部細節）
-    const fillLight = new THREE.DirectionalLight(0xfef3c7, 0.35);
+    // 柔光補光（適度提亮正面暗部）
+    const fillLight = new THREE.DirectionalLight(0xfef3c7, 0.2);
     fillLight.position.set(-4, 3, 6);
     this.scene.add(fillLight);
 
-    const tableMaps = createWoodMaterialMaps('#cfa980', '#a67b51');
+    const tableMaps = createWoodMaterialMaps('#b88c62', '#8c613b');
     tableMaps.map.repeat.set(5, 5);
     tableMaps.bumpMap.repeat.set(5, 5);
     const tableMesh = new THREE.Mesh(
@@ -161,7 +161,7 @@ class PokeBoxApp {
         map: tableMaps.map,
         bumpMap: tableMaps.bumpMap,
         bumpScale: 0.015,
-        roughness: 0.74,
+        roughness: 0.78,
         metalness: 0.02
       })
     );
@@ -839,14 +839,19 @@ class PokeBoxApp {
   initResizeObserver() {
     const topBar = document.getElementById('top-bar');
     const panel = document.getElementById('control-panel');
-    const ro = new ResizeObserver(() => {
+    const syncTopBarMetrics = () => {
+      const rect = topBar.getBoundingClientRect();
+      document.documentElement.style.setProperty('--topbar-bottom', `${Math.round(rect.bottom)}px`);
       if (window.innerWidth >= 900) {
-        const rect = topBar.getBoundingClientRect();
         panel.style.top = `${Math.round(rect.bottom + 12)}px`;
+      } else {
+        panel.style.top = '';
       }
       this.studio.updatePreviewFrame();
-    });
+    };
+    const ro = new ResizeObserver(syncTopBarMetrics);
     ro.observe(topBar);
+    window.addEventListener('resize', syncTopBarMetrics);
   }
 
   applyGridSize(cols, rows) {
@@ -1702,14 +1707,23 @@ class PokeBoxApp {
       this.ambientDust.rotation.y += dt * 0.035;
     }
 
-    // 手指戳破瞬間的鏡頭微震回饋
+    // 手指戳破瞬間的鏡頭微震回饋（渲染後立即還原，避免干擾 OrbitControls 視角）
+    let shakeX = 0;
+    let shakeY = 0;
     if (this.cameraShake > 0.002) {
-      this.camera.position.x += (Math.random() - 0.5) * this.cameraShake;
-      this.camera.position.y += (Math.random() - 0.5) * this.cameraShake;
+      shakeX = (Math.random() - 0.5) * this.cameraShake;
+      shakeY = (Math.random() - 0.5) * this.cameraShake;
+      this.camera.position.x += shakeX;
+      this.camera.position.y += shakeY;
       this.cameraShake *= 0.82;
     }
 
     this.renderer.render(this.scene, this.camera);
+
+    if (shakeX !== 0 || shakeY !== 0) {
+      this.camera.position.x -= shakeX;
+      this.camera.position.y -= shakeY;
+    }
   }
 }
 

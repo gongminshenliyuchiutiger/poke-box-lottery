@@ -365,6 +365,7 @@ export class PokeBoxBuilder {
   constructor(scene) {
     this.scene = scene;
     this.rootGroup = new THREE.Group();
+    this.rootGroup.position.y = 0.034;
     this.scene.add(this.rootGroup);
 
     this.cellMeshes = [];
@@ -1165,11 +1166,134 @@ export class PokeBoxBuilder {
   }
 }
 
+function createFluffyClothMaps() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+
+  // 溫暖燕麥羊羔絨底色
+  ctx.fillStyle = '#eadbc8';
+  ctx.fillRect(0, 0, size, size);
+
+  bctx.fillStyle = '#707070';
+  bctx.fillRect(0, 0, size, size);
+
+  // 編織格紋底襯
+  ctx.strokeStyle = 'rgba(186, 152, 118, 0.16)';
+  ctx.lineWidth = 3;
+  for (let p = 0; p <= size; p += 32) {
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(size, p);
+    ctx.stroke();
+  }
+
+  // 數千條細碎毛絨纖維交織出蓬鬆溫暖質感
+  const palettes = ['#f7f0e6', '#e3cfb8', '#d4b898', '#fffaf2'];
+  for (let i = 0; i < 4200; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const len = 3 + Math.random() * 8;
+    const angle = Math.random() * Math.PI * 2;
+    const cx = x + Math.cos(angle) * len;
+    const cy = y + Math.sin(angle) * len;
+
+    ctx.strokeStyle = palettes[i % palettes.length];
+    ctx.globalAlpha = 0.45 + Math.random() * 0.4;
+    ctx.lineWidth = 1.1 + Math.random() * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(cx, cy);
+    ctx.stroke();
+
+    const bVal = Math.floor(110 + Math.random() * 135);
+    bctx.strokeStyle = `rgb(${bVal},${bVal},${bVal})`;
+    bctx.globalAlpha = 0.7;
+    bctx.lineWidth = 1.3 + Math.random() * 1.4;
+    bctx.beginPath();
+    bctx.moveTo(x, y);
+    bctx.lineTo(cx, cy);
+    bctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  bctx.globalAlpha = 1;
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(3, 2.2);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 2.2);
+  bumpMap.anisotropy = 8;
+
+  return { map, bumpMap };
+}
+
 /**
- * 建立木桌四周的午後療癒紓壓裝飾小物（咖啡杯、點心盤、盆栽蠟燭、便條本與原木積木）
+ * 建立木桌四周的午後療癒紓壓裝飾小物（毛茸茸桌巾、咖啡杯、點心盤、盆栽蠟燭、便條本與原木積木）
  */
 export function createHealingDeskProps(scene) {
+  const rootProps = new THREE.Group();
+
+  // 0. 鋪在桌面中央的溫暖毛茸茸編織桌巾
+  const clothW = 8.0;
+  const clothD = 5.8;
+  const clothThick = 0.036;
+  const clothMaps = createFluffyClothMaps();
+  const clothMat = new THREE.MeshPhysicalMaterial({
+    map: clothMaps.map,
+    bumpMap: clothMaps.bumpMap,
+    bumpScale: 0.035,
+    roughness: 0.96,
+    metalness: 0.0,
+    sheen: 0.9,
+    sheenRoughness: 0.75,
+    sheenColor: new THREE.Color(0xfff7e8),
+    envMapIntensity: 0.3
+  });
+  const tableCloth = new THREE.Mesh(
+    new RoundedBoxGeometry(clothW, clothThick, clothD, 4, 0.018),
+    clothMat
+  );
+  tableCloth.position.set(0, clothThick / 2, 0);
+  tableCloth.receiveShadow = true;
+  tableCloth.castShadow = true;
+  rootProps.add(tableCloth);
+
+  // 桌巾左右兩側手工編織小流蘇
+  const tasselMat = new THREE.MeshStandardMaterial({ color: 0xe6d4be, roughness: 0.92 });
+  const tasselGeo = new THREE.CapsuleGeometry(0.022, 0.12, 4, 8);
+  const tasselCount = 15;
+  for (let i = 0; i < tasselCount; i++) {
+    const zPos = -clothD / 2 + 0.35 + (i / (tasselCount - 1)) * (clothD - 0.7);
+    const tL = new THREE.Mesh(tasselGeo, tasselMat);
+    tL.rotation.z = Math.PI / 2;
+    tL.position.set(-clothW / 2 - 0.07, 0.022, zPos);
+    tL.castShadow = true;
+    const tR = tL.clone();
+    tR.position.x = clothW / 2 + 0.07;
+    rootProps.add(tL, tR);
+  }
+
   const propsGroup = new THREE.Group();
+  propsGroup.position.y = clothThick;
+  rootProps.add(propsGroup);
 
   // 1. 左後方：木質杯墊 + 陶瓷咖啡杯 + 手工點心盤
   const coffeeSet = new THREE.Group();
@@ -1347,10 +1471,10 @@ export function createHealingDeskProps(scene) {
     }
   });
 
-  scene.add(propsGroup);
+  scene.add(rootProps);
 
   return {
-    group: propsGroup,
+    group: rootProps,
     update(time) {
       flame.scale.set(
         1 + Math.sin(time * 9.5) * 0.08,
