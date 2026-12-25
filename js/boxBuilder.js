@@ -282,9 +282,30 @@ export class PokeBoxBuilder {
     else this.cellImageMap.delete(cellIdx);
   }
 
+  /**
+   * 遞迴釋放 Three.js Group / Mesh 的幾何、材質與貼圖資源
+   */
+  disposeObjectResources(obj) {
+    if (!obj) return;
+    obj.traverse((child) => {
+      if (child.geometry) {
+        child.geometry.dispose();
+      }
+      if (child.material) {
+        const materials = Array.isArray(child.material) ? child.material : [child.material];
+        materials.forEach((mat) => {
+          if (mat.map) mat.map.dispose();
+          mat.dispose();
+        });
+      }
+    });
+  }
+
   rebuild(boxData) {
     while (this.rootGroup.children.length > 0) {
-      this.rootGroup.remove(this.rootGroup.children[0]);
+      const child = this.rootGroup.children[0];
+      this.rootGroup.remove(child);
+      this.disposeObjectResources(child);
     }
     this.cellMeshes = [];
     this.interactiveTargets = [];
@@ -422,21 +443,93 @@ export class PokeBoxBuilder {
         this.interactiveTargets.push(foilMesh);
 
         // 若已戳破，在洞口四周建立 5 片向內凹折的立體撕裂紙瓣
+        let flapsGroup = null;
         if (cellState.poked) {
-          const flaps = this.createTornFlaps(cellUnit * 0.24, flapColor);
-          flaps.position.set(cx, boxHeight - 0.04, cz);
-          this.rootGroup.add(flaps);
+          flapsGroup = this.createTornFlaps(cellUnit * 0.24, flapColor);
+          flapsGroup.position.set(cx, boxHeight - 0.04, cz);
+          this.rootGroup.add(flapsGroup);
         }
 
         this.cellMeshes.push({
           foilMesh,
           prizeMesh,
+          flapsGroup,
+          col: c,
+          row: r,
+          cx,
+          cz,
+          cellUnit,
+          boxHeight,
+          prizeScale,
           poked: cellState.poked,
           prizeType: cellState.prizeType,
           popTime: cellState.poked ? 0 : -1
         });
       }
     }
+  }
+
+  /**
+   * 局部更新單一格子的封膜貼圖、撕裂紙瓣與 3D 禮物公仔，不重建整座木盒
+   */
+  updateCell(cellIdx, boxData) {
+    const cm = this.cellMeshes[cellIdx];
+    const cellState = boxData.cells[cellIdx];
+    if (!cm || !cellState) return;
+
+    const cols = Math.max(1, Math.min(8, boxData.cols || 3));
+    const rows = Math.max(1, Math.min(8, boxData.rows || 4));
+    const theme = boxData.coverTheme || 'retro';
+
+    const { tex: newFoilTex, flapColor } = createFoilCellTexture({
+      cellNumber: cellIdx + 1,
+      col: cm.col,
+      row: cm.row,
+      cols,
+      rows,
+      theme,
+      customImage: this.customCoverImage,
+      cellCustomImage: this.cellImageMap.get(cellIdx) || null,
+      poked: cellState.poked
+    });
+
+    if (cm.foilMesh.material.map) {
+      cm.foilMesh.material.map.dispose();
+    }
+    cm.foilMesh.material.map = newFoilTex;
+    cm.foilMesh.material.needsUpdate = true;
+    cm.foilMesh.userData.poked = cellState.poked;
+
+    if (cm.prizeType !== cellState.prizeType) {
+      this.rootGroup.remove(cm.prizeMesh);
+      this.disposeObjectResources(cm.prizeMesh);
+      const nextPrizeMesh = this.createPrizeMesh(cellState.prizeType);
+      nextPrizeMesh.scale.setScalar(cm.prizeScale);
+      nextPrizeMesh.position.set(cm.cx, cellState.poked ? cm.boxHeight + 0.36 : 0.35, cm.cz);
+      this.rootGroup.add(nextPrizeMesh);
+      cm.prizeMesh = nextPrizeMesh;
+      cm.prizeType = cellState.prizeType;
+    }
+
+    cm.prizeMesh.visible = cellState.poked;
+    if (cellState.poked && !cm.poked) {
+      cm.popTime = 0;
+    } else if (!cellState.poked) {
+      cm.popTime = -1;
+      cm.prizeMesh.position.y = 0.35;
+    }
+
+    if (cellState.poked && !cm.flapsGroup) {
+      cm.flapsGroup = this.createTornFlaps(cm.cellUnit * 0.24, flapColor);
+      cm.flapsGroup.position.set(cm.cx, cm.boxHeight - 0.04, cm.cz);
+      this.rootGroup.add(cm.flapsGroup);
+    } else if (!cellState.poked && cm.flapsGroup) {
+      this.rootGroup.remove(cm.flapsGroup);
+      this.disposeObjectResources(cm.flapsGroup);
+      cm.flapsGroup = null;
+    }
+
+    cm.poked = cellState.poked;
   }
 
   /**

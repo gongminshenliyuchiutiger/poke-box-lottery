@@ -20,6 +20,8 @@ const DEFAULT_EXCHANGE_GIFTS = [
   { name: '星巴克隨行禮物卡', type: 5 }
 ];
 
+const STORAGE_KEY = 'poke_box_lottery_state_v1';
+
 class PokeBoxApp {
   constructor() {
     this.container = document.getElementById('canvas-container');
@@ -33,6 +35,8 @@ class PokeBoxApp {
     this.isImmersive = false;
     this.isSetupLocked = false;
     this.revealLogs = []; // 歷程記錄
+    this.pokingCells = new Set(); // 防止動畫期間重複點擊同一格
+    this.confirmCallback = null;
 
     this.history = [];
     this.historyIndex = -1;
@@ -42,13 +46,24 @@ class PokeBoxApp {
     this.pointerDownPos = { x: 0, y: 0 };
     this.spin360BaseAngle = null;
 
+    this.loadState();
     this.initThree();
     this.initModules();
     this.initUI();
     this.initMascotDrag();
     this.initResizeObserver();
 
-    this.rebuildAndSync(true);
+    this.syncHistoryDrawer();
+    this.syncSetupLockUI();
+    this.rebuildAndSync(true, false);
+
+    window.addEventListener('beforeunload', (e) => {
+      const pokedCount = this.boxData.cells.filter((c) => c.poked).length;
+      if (pokedCount > 0 && pokedCount < this.boxData.cells.length) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
 
     this.clock = new THREE.Clock();
     this.animate();
@@ -150,6 +165,8 @@ class PokeBoxApp {
 
     this.studio = new CaptureStudio({
       renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
       sound: this.sound,
       onStatusChange: (msg) => {
         document.getElementById('studio-status').innerHTML =
@@ -260,10 +277,22 @@ class PokeBoxApp {
     });
 
     document.getElementById('btn-refill-all').addEventListener('click', () => {
-      this.boxData.cells.forEach((c) => { c.poked = false; });
-      this.hideRevealCard();
-      this.rebuildAndSync(true);
-      this.showToast('封膜已全部重貼！可以開始新一輪抽獎。');
+      const hasPoked = this.boxData.cells.some((c) => c.poked);
+      const doRefill = () => {
+        this.boxData.cells.forEach((c) => { c.poked = false; });
+        this.hideRevealCard();
+        this.rebuildAndSync(true);
+        this.showToast('封膜已全部重貼！可以開始新一輪抽獎。');
+      };
+      if (!hasPoked) {
+        doRefill();
+        return;
+      }
+      this.showConfirm(
+        '全部重貼封膜？',
+        '這將會把所有已戳破的格子復原為全新封膜，準備好進行下一輪抽獎嗎？',
+        doRefill
+      );
     });
 
     // 批次填入禮物清單
@@ -299,7 +328,7 @@ class PokeBoxApp {
         const img = new Image();
         img.onload = () => {
           this.boxBuilder.setCellCustomImage(targetIdx, img);
-          this.rebuildAndSync(false);
+          this.updateCellAndSync(targetIdx, false);
           this.showToast(`已為第 ${String(targetIdx + 1).padStart(2, '0')} 格換上專屬封面圖！`);
         };
         img.src = reader.result;
@@ -310,7 +339,7 @@ class PokeBoxApp {
 
     document.getElementById('btn-clear-cell-cover').addEventListener('click', () => {
       this.boxBuilder.setCellCustomImage(this.editingCellIndex, null);
-      this.rebuildAndSync(false);
+      this.updateCellAndSync(this.editingCellIndex, false);
       this.showToast(`已清除第 ${String(this.editingCellIndex + 1).padStart(2, '0')} 格的專屬封面圖。`);
     });
 
@@ -323,7 +352,7 @@ class PokeBoxApp {
 
       cell.prizeType = prizeType;
       cell.prizeName = prizeName;
-      this.rebuildAndSync(true);
+      this.updateCellAndSync(this.editingCellIndex, true);
       this.showToast(`第 ${String(this.editingCellIndex + 1).padStart(2, '0')} 格已設為「${prizeName}」`);
     });
 
@@ -412,26 +441,41 @@ class PokeBoxApp {
     });
     document.getElementById('json-file-input').addEventListener('change', (e) => this.importJSON(e));
     document.getElementById('menu-clear-all').addEventListener('click', () => {
-      this.boxData = this.createBoxData(3, 4, 0, 'retro');
-      this.boxBuilder.setCustomCoverImage(null);
-      this.boxBuilder.cellImageMap.clear();
-      this.editingCellIndex = 0;
-      this.revealLogs = [];
-      this.syncHistoryDrawer();
-      this.isSetupLocked = false;
-      this.syncSetupLockUI();
-      this.autoRotate = false;
-      this.controls.autoRotate = false;
-      this.updateBadge('status-autorotate', false);
-      document.getElementById('textarea-batch-prizes').value = '';
-      document.getElementById('custom-grid-row').classList.add('hidden');
-      this.camera.position.set(0, 4.8, 5.6);
-      this.controls.target.set(0, 0.45, 0);
-      this.controls.update();
-      this.hideRevealCard();
-      this.rebuildAndSync(true);
       moreDropdown.classList.add('hidden');
-      this.showToast('已一鍵清除全部設定並重設為初始盲盒（可按復原找回）。');
+      this.showConfirm(
+        '清除全部設定並重設？',
+        '將還原為預設 12 格盲盒並清空目前的禮物清單與開獎紀錄（執行後仍可按 Ctrl+Z 復原）。',
+        () => {
+          this.boxData = this.createBoxData(3, 4, 0, 'retro');
+          this.boxBuilder.setCustomCoverImage(null);
+          this.boxBuilder.cellImageMap.clear();
+          this.editingCellIndex = 0;
+          this.revealLogs = [];
+          this.syncHistoryDrawer();
+          this.isSetupLocked = false;
+          this.syncSetupLockUI();
+          this.autoRotate = false;
+          this.controls.autoRotate = false;
+          this.updateBadge('status-autorotate', false);
+          document.getElementById('textarea-batch-prizes').value = '';
+          document.getElementById('custom-grid-row').classList.add('hidden');
+          this.camera.position.set(0, 4.8, 5.6);
+          this.controls.target.set(0, 0.45, 0);
+          this.controls.update();
+          this.hideRevealCard();
+          this.rebuildAndSync(true);
+          this.showToast('已一鍵清除全部設定並重設為初始盲盒（可按復原找回）。');
+        }
+      );
+    });
+
+    // 二次確認對話框按鈕事件
+    document.getElementById('btn-confirm-cancel').addEventListener('click', () => this.hideConfirm());
+    document.getElementById('confirm-backdrop').addEventListener('click', () => this.hideConfirm());
+    document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+      const cb = this.confirmCallback;
+      this.hideConfirm();
+      if (cb) cb();
     });
 
     // 拍照與錄影工作室
@@ -491,9 +535,40 @@ class PokeBoxApp {
         e.preventDefault();
         if (e.shiftKey) this.redo();
         else this.undo();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
         e.preventDefault();
         this.redo();
+        return;
+      }
+      if (e.key === 'Escape') {
+        const confirmModal = document.getElementById('confirm-modal');
+        if (!confirmModal.classList.contains('hidden')) {
+          this.hideConfirm();
+          return;
+        }
+        if (!document.getElementById('reveal-card').classList.contains('hidden')) {
+          this.hideRevealCard();
+          return;
+        }
+        if (!document.getElementById('history-drawer').classList.contains('hidden')) {
+          document.getElementById('history-drawer').classList.add('hidden');
+          return;
+        }
+        if (!studioModal.classList.contains('hidden')) {
+          studioModal.classList.add('hidden');
+          document.getElementById('toggle-preview-frame').checked = false;
+          this.studio.setPreviewVisible(false);
+        }
+        return;
+      }
+      if (e.code === 'Space' && this.mode === 'play') {
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON') return;
+        if (!document.getElementById('confirm-modal').classList.contains('hidden')) return;
+        e.preventDefault();
+        this.pokeRandomCell();
       }
     });
 
@@ -682,9 +757,11 @@ class PokeBoxApp {
   pokeRandomCell() {
     const unpoked = this.boxData.cells
       .map((c, idx) => ({ c, idx }))
-      .filter((item) => !item.c.poked);
+      .filter((item) => !item.c.poked && !this.pokingCells.has(item.idx));
     if (unpoked.length === 0) {
-      this.showToast('全部盲盒都已經抽完囉！可點「全部重貼封膜」再玩一輪。');
+      if (this.pokingCells.size === 0) {
+        this.showToast('全部盲盒都已經抽完囉！可點「全部重貼封膜」再玩一輪。');
+      }
       return;
     }
     const pick = unpoked[Math.floor(Math.random() * unpoked.length)];
@@ -696,15 +773,17 @@ class PokeBoxApp {
    */
   pokeCell(cellIdx) {
     const cell = this.boxData.cells[cellIdx];
-    if (!cell || cell.poked) return;
+    if (!cell || cell.poked || this.pokingCells.has(cellIdx)) return;
 
     const cm = this.boxBuilder.cellMeshes[cellIdx];
     if (!cm) return;
 
+    this.pokingCells.add(cellIdx);
     const worldPos = new THREE.Vector3();
     cm.foilMesh.getWorldPosition(worldPos);
 
     this.pokeFinger.trigger(worldPos, () => {
+      this.pokingCells.delete(cellIdx);
       cell.poked = true;
       this.cameraShake = 0.085;
       this.sound.playPoke(true);
@@ -712,7 +791,16 @@ class PokeBoxApp {
       this.revealLogs.unshift({ cellNum: cellIdx + 1, prizeName: cell.prizeName });
       this.syncHistoryDrawer();
       this.showRevealCard(cellIdx + 1, cell.prizeName);
-      this.rebuildAndSync(true);
+      this.updateCellAndSync(cellIdx, true);
+
+      const remaining = this.boxData.cells.filter((c) => !c.poked).length;
+      if (remaining === 0) {
+        setTimeout(() => {
+          this.sound.playFanfare();
+          this.particles.emit(new THREE.Vector3(0, 1.3, 0), 85, { speed: 6.2, spread: 1.8 });
+          this.showToast('本輪所有盲盒皆已抽出！感謝大家參與。');
+        }, 260);
+      }
     });
   }
 
@@ -744,10 +832,63 @@ class PokeBoxApp {
     document.getElementById('reveal-card').classList.add('hidden');
   }
 
-  rebuildAndSync(recordHistory = false) {
+  showConfirm(title, desc, onConfirm) {
+    this.confirmCallback = onConfirm;
+    document.getElementById('confirm-title').textContent = title;
+    document.getElementById('confirm-desc').textContent = desc;
+    document.getElementById('confirm-modal').classList.remove('hidden');
+    this.sound.playClick();
+  }
+
+  hideConfirm() {
+    this.confirmCallback = null;
+    document.getElementById('confirm-modal').classList.add('hidden');
+  }
+
+  saveState() {
+    try {
+      const payload = {
+        boxData: this.boxData,
+        revealLogs: this.revealLogs,
+        isSetupLocked: this.isSetupLocked
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // 忽略瀏覽器無痕模式或空間限制錯誤
+    }
+  }
+
+  loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed.boxData && Array.isArray(parsed.boxData.cells) && parsed.boxData.cells.length > 0) {
+        this.boxData = parsed.boxData;
+      }
+      if (Array.isArray(parsed.revealLogs)) {
+        this.revealLogs = parsed.revealLogs;
+      }
+      if (typeof parsed.isSetupLocked === 'boolean') {
+        this.isSetupLocked = parsed.isSetupLocked;
+      }
+    } catch {
+      // 若暫存毀損則使用預設狀態
+    }
+  }
+
+  updateCellAndSync(cellIdx, recordHistory = false) {
+    this.boxBuilder.updateCell(cellIdx, this.boxData);
+    this.syncPanelUI();
+    if (recordHistory) this.pushHistory();
+    this.saveState();
+  }
+
+  rebuildAndSync(recordHistory = false, persist = true) {
     this.boxBuilder.rebuild(this.boxData);
     this.syncPanelUI();
     if (recordHistory) this.pushHistory();
+    if (persist) this.saveState();
   }
 
   syncPanelUI() {

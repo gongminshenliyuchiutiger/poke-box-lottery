@@ -177,4 +177,18 @@ export class SoundEngine {
     gain.connect(this.ctx.destination);
     noise.start(now);
   }
+
+  /**
+   * 全部盲盒抽完時的溫暖慶祝琶音和弦
+   */
+  playFanfare() {
+    if (!this.sfxEnabled) return;
+    this.unlock();
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+    notes.forEach((freq, idx) => {
+      setTimeout(() => {
+        this.playTone(freq, 0.34, 'triangle', 0.085);
+      }, idx * 85);
+    });
+  }
 }

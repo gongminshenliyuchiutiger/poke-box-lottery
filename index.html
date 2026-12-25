@@ -5,11 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Poke Box Lottery | 木質盲盒驚喜戳戳樂模擬系統</title>
 
+  <!-- Google Fonts：職人印刷襯線體與清晰無襯線體搭配 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet" />
+
   <!-- Font Awesome 6 Free CDN (嚴禁使用 Emoji，全站統一使用 Font Awesome 圖示) -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- 專案樣式 -->
-  <link rel="stylesheet" href="css/style.css?v=20261225_2" />
+  <link rel="stylesheet" href="css/style.css?v=20261225_3" />
 
   <!-- Three.js Import Map -->
   <script type="importmap">
@@ -408,7 +413,21 @@
     </div>
   </div>
 
-  <!-- 互動式吉祥物 (左下角，支援滑鼠與觸控拖曳、Hover 發光抖動) -->
+  <!-- 質感二次確認對話框（防止誤觸重設與重貼） -->
+  <div id="confirm-modal" class="confirm-modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="confirm-backdrop" id="confirm-backdrop"></div>
+    <div class="confirm-card">
+      <div class="confirm-seal"><i class="fa-solid fa-stamp"></i></div>
+      <h2 id="confirm-title" class="confirm-title">確認執行操作？</h2>
+      <p id="confirm-desc" class="confirm-desc">此操作將會變更目前的盲盒狀態。</p>
+      <div class="confirm-actions">
+        <button id="btn-confirm-cancel" class="secondary-action-btn">先等等</button>
+        <button id="btn-confirm-ok" class="primary-action-btn danger-fill">確定執行</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 互動式吉祥物 (左下角，支援滑鼠與觸控拖曳、Hover 溫潤微動) -->
   <div id="mascot-widget" class="mascot-widget" title="拖曳我移動位置">
     <img src="image/LiyuChillGuy.svg" alt="LiyuChillGuy 吉祥物" draggable="false" onerror="this.classList.add('img-missing')" />
     <div class="mascot-fallback" aria-hidden="true">

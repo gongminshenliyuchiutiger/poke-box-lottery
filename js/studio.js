@@ -3,8 +3,10 @@
  * 支援指定尺寸（1:1, 9:16, 16:9 或自訂 px）、構圖預覽框、PNG 拍照、手動 WebM 錄影與一鍵 360° 旋轉短片
  */
 export class CaptureStudio {
-  constructor({ renderer, sound, onStatusChange, on360Progress }) {
+  constructor({ renderer, scene = null, camera = null, sound, onStatusChange, on360Progress }) {
     this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
     this.sound = sound;
     this.onStatusChange = onStatusChange;
     this.on360Progress = on360Progress;
@@ -66,6 +68,21 @@ export class CaptureStudio {
   }
 
   /**
+   * 繪製與網頁一致的暖色午後和紙漸層底色，避免透明區域於輸出時變黑
+   */
+  drawWarmBackdrop(ctx, w, h) {
+    const cx = w * 0.5;
+    const cy = h * 0.35;
+    const radius = Math.max(w, h) * 0.85;
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+    grad.addColorStop(0, '#faf3e8');
+    grad.addColorStop(0.65, '#e9d8c0');
+    grad.addColorStop(1, '#d5bc9c');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  /**
    * 將主 WebGL 畫布依目標比例置中裁切繪製至離屏 Canvas
    */
   drawToOffscreen() {
@@ -86,6 +103,7 @@ export class CaptureStudio {
     }
 
     this.offscreenCtx.clearRect(0, 0, this.targetWidth, this.targetHeight);
+    this.drawWarmBackdrop(this.offscreenCtx, this.targetWidth, this.targetHeight);
     this.offscreenCtx.drawImage(
       src,
       sx, sy, sWidth, sHeight,
@@ -159,7 +177,28 @@ export class CaptureStudio {
   }
 
   takePhoto() {
-    this.drawToOffscreen();
+    if (this.scene && this.camera) {
+      const prevPixelRatio = this.renderer.getPixelRatio();
+      const dom = this.renderer.domElement;
+      const cssW = dom.clientWidth || window.innerWidth;
+      const cssH = dom.clientHeight || window.innerHeight;
+      const scale = Math.max(
+        1,
+        Math.min(3, Math.max(this.targetWidth / Math.max(1, cssW), this.targetHeight / Math.max(1, cssH)))
+      );
+
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(Math.round(cssW * scale), Math.round(cssH * scale), false);
+      this.renderer.render(this.scene, this.camera);
+      this.drawToOffscreen();
+
+      this.renderer.setPixelRatio(prevPixelRatio);
+      this.renderer.setSize(cssW, cssH, false);
+      this.renderer.render(this.scene, this.camera);
+    } else {
+      this.drawToOffscreen();
+    }
+
     this.sound.playShutter();
     const url = this.offscreenCanvas.toDataURL('image/png');
     this.downloadFile(url, `poke-box-photo-${Date.now()}.png`);
