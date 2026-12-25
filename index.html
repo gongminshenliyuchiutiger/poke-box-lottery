@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 戳戳樂盲盒抽獎創作模擬系統 | Poke Box Lottery</title>
+
+  <!-- Font Awesome 6 Free CDN (嚴禁使用 Emoji，全站統一使用 Font Awesome 圖示) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+  <!-- 專案樣式 -->
+  <link rel="stylesheet" href="css/style.css" />
+
+  <!-- Three.js Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.165.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.165.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- 3D 渲染主畫布容器 -->
+  <div id="canvas-container" aria-label="3D 戳戳樂互動畫布"></div>
+
+  <!-- 構圖預覽框遮罩 (pointer-events: none 不阻礙背後旋轉 3D 視角) -->
+  <div id="composition-overlay" class="composition-overlay hidden" aria-hidden="true">
+    <div id="composition-frame" class="composition-frame">
+      <div class="grid-line h-1"></div>
+      <div class="grid-line h-2"></div>
+      <div class="grid-line v-1"></div>
+      <div class="grid-line v-2"></div>
+      <span id="composition-label" class="composition-label">1280 × 720 (16:9)</span>
+    </div>
+  </div>
+
+  <!-- 頂部導覽與核心工具列 -->
+  <header id="top-bar" class="top-bar">
+    <div class="brand-area">
+      <div class="brand-icon">
+        <i class="fa-solid fa-cubes"></i>
+      </div>
+      <div class="brand-text">
+        <h1>3D 戳戳樂盲盒抽獎</h1>
+        <span class="subtitle">3D戳戳樂創作模擬系統</span>
+      </div>
+    </div>
+
+    <nav class="top-actions" aria-label="核心工具列">
+      <button id="btn-undo" class="tool-btn" title="復原 (Ctrl+Z)" disabled>
+        <i class="fa-solid fa-rotate-left"></i>
+        <span class="btn-label">復原</span>
+      </button>
+      <button id="btn-redo" class="tool-btn" title="重做 (Ctrl+Y)" disabled>
+        <i class="fa-solid fa-rotate-right"></i>
+        <span class="btn-label">重做</span>
+      </button>
+      <button id="btn-studio" class="tool-btn accent-btn" title="拍照與錄影工作室">
+        <i class="fa-solid fa-camera-retro"></i>
+        <span class="btn-label">拍照錄影</span>
+      </button>
+      <button id="btn-toggle-hands" class="tool-btn active" title="3D 雙手教學示範開關">
+        <i class="fa-solid fa-hands-clapping"></i>
+        <span class="btn-label">3D 示範</span>
+      </button>
+
+      <!-- 更多設定選單觸發器 -->
+      <div class="more-menu-wrapper">
+        <button id="btn-more-menu" class="tool-btn" title="更多設定" aria-expanded="false" aria-controls="more-dropdown">
+          <i class="fa-solid fa-ellipsis-vertical"></i>
+          <span class="btn-label">更多</span>
+        </button>
+
+        <div id="more-dropdown" class="more-dropdown hidden" role="menu">
+          <button id="menu-bgm" class="dropdown-item" role="menuitem">
+            <i class="fa-solid fa-music"></i>
+            <span>背景音樂 (BGM)</span>
+            <span id="status-bgm" class="badge on">開啟</span>
+          </button>
+          <button id="menu-sfx" class="dropdown-item" role="menuitem">
+            <i class="fa-solid fa-volume-high"></i>
+            <span>物理音效 (SFX)</span>
+            <span id="status-sfx" class="badge on">開啟</span>
+          </button>
+          <div class="dropdown-divider"></div>
+          <button id="menu-autorotate" class="dropdown-item" role="menuitem">
+            <i class="fa-solid fa-arrows-spin"></i>
+            <span>自動旋轉展示</span>
+            <span id="status-autorotate" class="badge off">關閉</span>
+          </button>
+          <button id="menu-wireframe" class="dropdown-item" role="menuitem">
+            <i class="fa-solid fa-border-all"></i>
+            <span>結構線框模式</span>
+            <span id="status-wireframe" class="badge off">關閉</span>
+          </button>
+          <button id="menu-reset-camera" class="dropdown-item" role="menuitem">
+            <i class="fa-solid fa-crosshairs"></i>
+            <span>重置 3D 視角</span>
+          </button>
+          <div class="dropdown-divider"></div>
+          <button id="menu-export-json" class="dropdown-item" role="menuitem">
+            <i class="fa-solid fa-file-export"></i>
+            <span>匯出專案 JSON</span>
+          </button>
+          <button id="menu-import-json" class="dropdown-item" role="menuitem">
+            <i class="fa-solid fa-file-import"></i>
+            <span>匯入專案 JSON</span>
+          </button>
+          <input type="file" id="json-file-input" accept=".json,application/json" class="hidden" />
+          <div class="dropdown-divider"></div>
+          <button id="menu-clear-all" class="dropdown-item danger" role="menuitem">
+            <i class="fa-solid fa-trash-can"></i>
+            <span>一鍵刪除全部設定</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- 爆裂恢復橫幅 (應力達 100% 時顯示) -->
+  <div id="burst-banner" class="burst-banner hidden" role="alert">
+    <div class="burst-msg">
+      <i class="fa-solid fa-burst"></i>
+      <span>封膜與盒體承受過高應力而爆裂！您可以退回上一步或重新開始。</span>
+    </div>
+    <div class="burst-actions">
+      <button id="btn-burst-undo" class="btn-small primary">
+        <i class="fa-solid fa-rotate-left"></i> 退回一步
+      </button>
+      <button id="btn-burst-reset" class="btn-small secondary">
+        <i class="fa-solid fa-arrows-rotate"></i> 重新開始
+      </button>
+    </div>
+  </div>
+
+  <!-- 操作提示 Toast -->
+  <div id="toast-message" class="toast-message hidden" role="status">
+    <i class="fa-solid fa-circle-info"></i>
+    <span id="toast-text">提示訊息</span>
+  </div>
+
+  <!-- 左側控制面板 (電腦版固定左側，手機版轉為底部可收合抽屜 Bottom Sheet) -->
+  <aside id="control-panel" class="control-panel" aria-label="創作與模擬控制面板">
+    <!-- 手機版抽屜拖曳/收合把手 -->
+    <button id="mobile-sheet-handle" class="mobile-sheet-handle" aria-label="展開或收合控制面板">
+      <span class="handle-bar"></span>
+      <span class="handle-text"><i class="fa-solid fa-sliders"></i> 控制面板</span>
+    </button>
+
+    <div class="panel-scroll-content">
+      <!-- 模式切換頁籤 -->
+      <div class="mode-tabs" role="tablist">
+        <button id="tab-template" class="mode-tab active" role="tab" aria-selected="true">
+          <i class="fa-solid fa-graduation-cap"></i> 經典範本模式
+        </button>
+        <button id="tab-free" class="mode-tab" role="tab" aria-selected="false">
+          <i class="fa-solid fa-wand-magic-sparkles"></i> 自由創作模式
+        </button>
+      </div>
+
+      <!-- 物理應力與臨界爆裂狀態條 (兩模式共用) -->
+      <section class="panel-card stress-card">
+        <div class="card-header">
+          <span><i class="fa-solid fa-gauge-high"></i> 封膜張力與應力監測</span>
+          <span id="stress-percent" class="stress-value safe">0%</span>
+        </div>
+        <div class="stress-bar-bg">
+          <div id="stress-bar-fill" class="stress-bar-fill safe" style="width: 0%;"></div>
+        </div>
+        <p id="stress-hint" class="card-hint">
+          <i class="fa-solid fa-shield-halved"></i> 狀態安全：適度戳壓可開獎，過猛將導致盒體爆裂。
+        </p>
+      </section>
+
+      <!-- 經典範本模式內容 -->
+      <section id="panel-template" class="mode-content">
+        <div class="panel-card">
+          <h2 class="section-title"><i class="fa-solid fa-layer-group"></i> 選擇經典抽獎範本</h2>
+          <div class="template-list">
+            <button class="template-item active" data-template="classic3x3">
+              <div class="tpl-info">
+                <span class="tpl-name">經典 3×3 幸運戳戳樂</span>
+                <span class="tpl-desc">入門標準盒型，含 9 格驚喜盲盒</span>
+              </div>
+              <span class="count-badge single">1 盒組</span>
+            </button>
+            <button class="template-item" data-template="dual4x4">
+              <div class="tpl-info">
+                <span class="tpl-name">豪華雙層 4×4 對戰盒</span>
+                <span class="tpl-desc">雙色盒體串聯（紅金盒 + 藍銀盒）</span>
+              </div>
+              <span class="count-badge multi">2 盒組</span>
+            </button>
+            <button class="template-item" data-template="tower3">
+              <div class="tpl-info">
+                <span class="tpl-name">星際三層盲盒金字塔</span>
+                <span class="tpl-desc">三色疊加結構（翠綠 / 琥珀 / 紫晶）</span>
+              </div>
+              <span class="count-badge multi">3 盒組</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <h2 class="section-title"><i class="fa-solid fa-book-open"></i> 當前步驟說明</h2>
+          <div id="step-instruction-box" class="step-instruction-box">
+            <div class="step-badge">步驟 <span id="current-step-num">1</span> / <span id="total-step-num">5</span></div>
+            <h3 id="step-title">固定底座與確認盒體組件</h3>
+            <p id="step-desc">觀察 3D 雙手示範如何穩固盒身，並確認各色盒體已正確對齊卡榫。</p>
+          </div>
+          <button id="btn-poke-demo" class="primary-action-btn">
+            <i class="fa-solid fa-hand-pointer"></i> 模擬戳開隨機一格
+          </button>
+        </div>
+      </section>
+
+      <!-- 自由創作模式內容 -->
+      <section id="panel-free" class="mode-content hidden">
+        <!-- 空間與獎品守恆指標 -->
+        <div class="panel-card">
+          <div class="card-header">
+            <span><i class="fa-solid fa-scale-balanced"></i> 盒體空間與獎品守恆</span>
+            <span id="conservation-text" class="conservation-val">9 / 9 格已裝填</span>
+          </div>
+          <div class="conservation-bar-bg">
+            <div id="conservation-bar-fill" class="conservation-bar-fill" style="width: 100%;"></div>
+          </div>
+          <p class="card-hint">
+            <i class="fa-solid fa-circle-dot"></i> 點擊 3D 畫布任一盒體或格子，可顯示黃色拖曳手把球直接撥動角度或戳破封膜。
+          </p>
+        </div>
+
+        <!-- 多盒接續創作控制 -->
+        <div class="panel-card">
+          <div class="card-header">
+            <span><i class="fa-solid fa-boxes-stacked"></i> 盒體組件管理</span>
+            <span id="box-count-badge" class="count-badge single">1 盒組</span>
+          </div>
+          <div id="box-list-chips" class="box-list-chips"></div>
+          <div class="btn-row">
+            <button id="btn-add-box" class="secondary-action-btn">
+              <i class="fa-solid fa-plus"></i> 接續新增盒組
+            </button>
+            <button id="btn-remove-box" class="secondary-action-btn danger-outline" disabled>
+              <i class="fa-solid fa-minus"></i> 移除末盒
+            </button>
+          </div>
+        </div>
+
+        <!-- 選中盒體與關節參數調整 -->
+        <div class="panel-card">
+          <h2 class="section-title"><i class="fa-solid fa-sliders"></i> 選中盒體與關節操控</h2>
+          <div class="control-group">
+            <label for="select-grid-size">格數規格（單盒）</label>
+            <select id="select-grid-size" class="custom-select">
+              <option value="2">2 × 2（4 格）</option>
+              <option value="3" selected>3 × 3（9 格）</option>
+              <option value="4">4 × 4（16 格）</option>
+            </select>
+          </div>
+
+          <div class="control-group">
+            <div class="label-row">
+              <label for="slider-lid-angle">盒蓋開合關節（連動下游封膜）</label>
+              <span id="val-lid-angle">0°</span>
+            </div>
+            <input id="slider-lid-angle" type="range" min="0" max="115" value="0" />
+          </div>
+
+          <div class="control-group">
+            <div class="label-row">
+              <label for="slider-twist-angle">盒體扭轉關節（前向運動學）</label>
+              <span id="val-twist-angle">0°</span>
+            </div>
+            <input id="slider-twist-angle" type="range" min="-45" max="45" value="0" />
+          </div>
+
+          <div class="control-group">
+            <div class="label-row">
+              <label for="slider-poke-force">戳擊力道（影響應力累積）</label>
+              <span id="val-poke-force">35%</span>
+            </div>
+            <input id="slider-poke-force" type="range" min="10" max="90" value="35" />
+          </div>
+
+          <div class="btn-row">
+            <button id="btn-refill-all" class="primary-action-btn">
+              <i class="fa-solid fa-wand-sparkles"></i> 重補全部封膜
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- 經典範本模式：底部步驟時間軸 -->
+  <div id="step-timeline" class="step-timeline" aria-label="教學步驟時間軸">
+    <button id="btn-step-prev" class="timeline-btn" title="上一步">
+      <i class="fa-solid fa-backward-step"></i>
+    </button>
+    <button id="btn-step-play" class="timeline-btn play" title="自動播放教學">
+      <i class="fa-solid fa-play"></i>
+    </button>
+    <button id="btn-step-next" class="timeline-btn" title="下一步">
+      <i class="fa-solid fa-forward-step"></i>
+    </button>
+    <input id="step-slider" class="step-slider" type="range" min="1" max="5" value="1" aria-label="步驟進度滑桿" />
+    <span id="timeline-label" class="timeline-label">1 / 5</span>
+  </div>
+
+  <!-- 拍照與錄影工作室彈窗 -->
+  <div id="studio-modal" class="studio-modal hidden" role="dialog" aria-modal="true" aria-labelledby="studio-title">
+    <div class="studio-header">
+      <h2 id="studio-title"><i class="fa-solid fa-film"></i> 拍照與錄影工作室</h2>
+      <button id="btn-close-studio" class="icon-close-btn" aria-label="關閉工作室">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="studio-body">
+      <div class="studio-section">
+        <label class="studio-label">畫布比例預設</label>
+        <div class="ratio-presets">
+          <button class="ratio-btn active" data-w="1080" data-h="1080" data-label="1:1">1:1 正方</button>
+          <button class="ratio-btn" data-w="1080" data-h="1920" data-label="9:16">9:16 直式</button>
+          <button class="ratio-btn" data-w="1920" data-h="1080" data-label="16:9">16:9 橫式</button>
+        </div>
+      </div>
+
+      <div class="studio-section dim-inputs">
+        <div>
+          <label for="studio-width">寬度 (px)</label>
+          <input id="studio-width" type="number" min="320" max="3840" value="1080" />
+        </div>
+        <div>
+          <label for="studio-height">高度 (px)</label>
+          <input id="studio-height" type="number" min="320" max="3840" value="1080" />
+        </div>
+      </div>
+
+      <div class="studio-section toggle-row">
+        <span><i class="fa-solid fa-crop-simple"></i> 顯示畫布構圖預覽框</span>
+        <label class="switch">
+          <input id="toggle-preview-frame" type="checkbox" />
+          <span class="slider-round"></span>
+        </label>
+      </div>
+
+      <div class="studio-actions">
+        <button id="btn-take-photo" class="studio-action-btn photo">
+          <i class="fa-solid fa-camera"></i> 立即拍照 (PNG)
+        </button>
+        <button id="btn-record-manual" class="studio-action-btn record">
+          <i class="fa-solid fa-video"></i> <span id="record-manual-text">開始手動錄影 (WebM)</span>
+        </button>
+        <button id="btn-record-360" class="studio-action-btn spin360">
+          <i class="fa-solid fa-street-view"></i> 一鍵錄製 360° 旋轉短片
+        </button>
+      </div>
+
+      <p id="studio-status" class="studio-status">
+        <i class="fa-solid fa-circle-check"></i> 準備就緒，背景 3D 畫布仍可自由旋轉構圖。
+      </p>
+    </div>
+  </div>
+
+  <!-- 互動式吉祥物 (左下角，支援滑鼠與觸控拖曳、Hover 發光抖動) -->
+  <div id="mascot-widget" class="mascot-widget" title="拖曳我移動位置">
+    <img src="image/LiyuChillGuy.svg" alt="LiyuChillGuy 吉祥物" draggable="false" onerror="this.classList.add('img-missing')" />
+    <div class="mascot-fallback" aria-hidden="true">
+      <i class="fa-solid fa-fish-fins"></i>
+      <span>LiyuChillGuy</span>
+    </div>
+  </div>
+
+  <!-- 頁尾版權區塊 (嚴格遵守規範順序：上方 Facebook 連結，最下方 Copyright) -->
+  <footer id="site-footer" class="site-footer">
+    <a class="fb-link" href="https://www.facebook.com/happyliyuchilltiger/" target="_blank" rel="noopener noreferrer">
+      <i class="fa-brands fa-facebook"></i>
+      <span>快樂鯉魚秋老虎</span>
+    </a>
+    <div class="copyright">Copyright © Liyuchiutiger Gongminshen</div>
+  </footer>
+
+  <!-- 主程式進入點 -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
