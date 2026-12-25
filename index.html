@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
   <!-- 專案樣式 -->
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=20261225_2" />
 
   <!-- Three.js Import Map -->
   <script type="importmap">
@@ -116,7 +116,7 @@
           <div class="dropdown-divider"></div>
           <button id="menu-clear-all" class="dropdown-item danger" role="menuitem">
             <i class="fa-solid fa-trash-can"></i>
-            <span>重設全部禮物與封膜</span>
+            <span>一鍵清除全部重設</span>
           </button>
         </div>
       </div>
@@ -370,6 +370,22 @@
         <label for="toggle-preview-frame"><i class="fa-solid fa-crop-simple"></i> 顯示畫布構圖預覽框</label>
         <label class="switch">
           <input id="toggle-preview-frame" type="checkbox" />
+          <span class="slider-round"></span>
+        </label>
+      </div>
+
+      <div class="studio-section toggle-row">
+        <label for="toggle-wm-fb"><i class="fa-brands fa-facebook"></i> 露出粉專：快樂鯉魚秋老虎</label>
+        <label class="switch">
+          <input id="toggle-wm-fb" type="checkbox" checked />
+          <span class="slider-round"></span>
+        </label>
+      </div>
+
+      <div class="studio-section toggle-row">
+        <label for="toggle-wm-copyright"><i class="fa-solid fa-copyright"></i> 露出版權：Copyright © Liyuchiutiger Gongminshen</label>
+        <label class="switch">
+          <input id="toggle-wm-copyright" type="checkbox" checked />
           <span class="slider-round"></span>
         </label>
       </div>

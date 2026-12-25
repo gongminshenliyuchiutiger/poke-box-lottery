@@ -11,6 +11,8 @@ export class CaptureStudio {
 
     this.targetWidth = 1080;
     this.targetHeight = 1080;
+    this.showFbWatermark = true;
+    this.showCopyrightWatermark = true;
     this.isRecording = false;
     this.is360Recording = false;
     this.mediaRecorder = null;
@@ -29,6 +31,11 @@ export class CaptureStudio {
     this.targetWidth = Math.max(320, Math.min(3840, Number(w) || 1080));
     this.targetHeight = Math.max(320, Math.min(3840, Number(h) || 1080));
     this.updatePreviewFrame();
+  }
+
+  setWatermarkOptions({ showFb, showCopyright }) {
+    if (typeof showFb === 'boolean') this.showFbWatermark = showFb;
+    if (typeof showCopyright === 'boolean') this.showCopyrightWatermark = showCopyright;
   }
 
   setPreviewVisible(visible) {
@@ -84,6 +91,71 @@ export class CaptureStudio {
       sx, sy, sWidth, sHeight,
       0, 0, this.targetWidth, this.targetHeight
     );
+
+    this.drawWatermarks();
+  }
+
+  /**
+   * 依使用者分開勾選的選項，於輸出照片/影片底部繪製 FB 粉專與版權浮水印
+   */
+  drawWatermarks() {
+    if (!this.showFbWatermark && !this.showCopyrightWatermark) return;
+
+    const ctx = this.offscreenCtx;
+    const w = this.targetWidth;
+    const h = this.targetHeight;
+    const baseUnit = Math.min(w, h);
+    const fbFontSize = Math.max(16, Math.round(baseUnit * 0.026));
+    const copyFontSize = Math.max(13, Math.round(baseUnit * 0.02));
+    const padBottom = Math.round(baseUnit * 0.032);
+
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(255, 250, 240, 0.85)';
+    ctx.shadowBlur = Math.max(4, Math.round(baseUnit * 0.006));
+
+    let currentY = h - padBottom;
+
+    if (this.showCopyrightWatermark) {
+      ctx.font = `600 ${copyFontSize}px "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+      ctx.fillStyle = '#4a3222';
+      ctx.textAlign = 'center';
+      ctx.fillText('Copyright © Liyuchiutiger Gongminshen', w / 2, currentY - copyFontSize * 0.5);
+      currentY -= copyFontSize * 1.45;
+    }
+
+    if (this.showFbWatermark) {
+      const text = '快樂鯉魚秋老虎';
+      ctx.font = `700 ${fbFontSize}px "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+      const textW = ctx.measureText(text).width;
+      const iconR = fbFontSize * 0.55;
+      const gap = fbFontSize * 0.38;
+      const totalW = iconR * 2 + gap + textW;
+      const startX = (w - totalW) / 2;
+      const rowY = currentY - fbFontSize * 0.55;
+
+      // 繪製圓形 Facebook Icon
+      ctx.fillStyle = '#1877f2';
+      ctx.beginPath();
+      ctx.arc(startX + iconR, rowY, iconR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.save();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `bold ${Math.round(iconR * 1.55)}px Georgia, serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('f', startX + iconR + iconR * 0.04, rowY + iconR * 0.12);
+      ctx.restore();
+
+      // 繪製粉絲專頁名稱
+      ctx.font = `700 ${fbFontSize}px "Noto Sans TC", "Microsoft JhengHei", sans-serif`;
+      ctx.fillStyle = '#5c3415';
+      ctx.textAlign = 'left';
+      ctx.fillText(text, startX + iconR * 2 + gap, rowY);
+    }
+
+    ctx.restore();
   }
 
   takePhoto() {

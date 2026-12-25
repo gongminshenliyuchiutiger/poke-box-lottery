@@ -416,10 +416,22 @@ class PokeBoxApp {
       this.boxBuilder.setCustomCoverImage(null);
       this.boxBuilder.cellImageMap.clear();
       this.editingCellIndex = 0;
+      this.revealLogs = [];
+      this.syncHistoryDrawer();
+      this.isSetupLocked = false;
+      this.syncSetupLockUI();
+      this.autoRotate = false;
+      this.controls.autoRotate = false;
+      this.updateBadge('status-autorotate', false);
+      document.getElementById('textarea-batch-prizes').value = '';
+      document.getElementById('custom-grid-row').classList.add('hidden');
+      this.camera.position.set(0, 4.8, 5.6);
+      this.controls.target.set(0, 0.45, 0);
+      this.controls.update();
       this.hideRevealCard();
       this.rebuildAndSync(true);
       moreDropdown.classList.add('hidden');
-      this.showToast('已重設為預設 12 格交換禮物盲盒（可按復原找回）。');
+      this.showToast('已一鍵清除全部設定並重設為初始盲盒（可按復原找回）。');
     });
 
     // 拍照與錄影工作室
@@ -454,6 +466,12 @@ class PokeBoxApp {
 
     document.getElementById('toggle-preview-frame').addEventListener('change', (e) => {
       this.studio.setPreviewVisible(e.target.checked);
+    });
+    document.getElementById('toggle-wm-fb').addEventListener('change', (e) => {
+      this.studio.setWatermarkOptions({ showFb: e.target.checked });
+    });
+    document.getElementById('toggle-wm-copyright').addEventListener('change', (e) => {
+      this.studio.setWatermarkOptions({ showCopyright: e.target.checked });
     });
     document.getElementById('btn-take-photo').addEventListener('click', () => {
       this.studio.takePhoto();
@@ -830,22 +848,45 @@ class PokeBoxApp {
     document.getElementById('btn-redo').disabled = this.historyIndex >= this.history.length - 1;
   }
 
+  imageToDataUrl(img) {
+    if (!img) return null;
+    try {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth || img.width || 320;
+      c.height = img.naturalHeight || img.height || 320;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL('image/png');
+    } catch {
+      return null;
+    }
+  }
+
   exportJSON() {
+    const cellImages = {};
+    this.boxBuilder.cellImageMap.forEach((img, idx) => {
+      const dataUrl = this.imageToDataUrl(img);
+      if (dataUrl) cellImages[idx] = dataUrl;
+    });
+
     const payload = {
-      project: 'poke-box-gift-exchange',
-      version: 4,
-      boxData: this.boxData
+      project: 'poke-box-lottery',
+      version: 5,
+      boxData: this.boxData,
+      revealLogs: this.revealLogs,
+      isSetupLocked: this.isSetupLocked,
+      customCoverDataUrl: this.imageToDataUrl(this.boxBuilder.customCoverImage),
+      cellImages
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `gift-exchange-box-${Date.now()}.json`;
+    a.download = `poke-box-lottery-${Date.now()}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    this.showToast('已匯出交換禮物清單 JSON！');
+    this.showToast('已匯出完整盲盒設定與禮物清單 JSON！');
   }
 
   importJSON(e) {
@@ -859,10 +900,38 @@ class PokeBoxApp {
           throw new Error('格式無效');
         }
         this.boxData = parsed.boxData;
+        this.revealLogs = Array.isArray(parsed.revealLogs) ? parsed.revealLogs : [];
+        this.isSetupLocked = Boolean(parsed.isSetupLocked);
         this.editingCellIndex = 0;
+
+        this.boxBuilder.setCustomCoverImage(null);
+        this.boxBuilder.cellImageMap.clear();
+
+        if (parsed.customCoverDataUrl) {
+          const coverImg = new Image();
+          coverImg.onload = () => {
+            this.boxBuilder.setCustomCoverImage(coverImg);
+            this.rebuildAndSync(false);
+          };
+          coverImg.src = parsed.customCoverDataUrl;
+        }
+
+        if (parsed.cellImages && typeof parsed.cellImages === 'object') {
+          Object.entries(parsed.cellImages).forEach(([idxStr, dataUrl]) => {
+            const img = new Image();
+            img.onload = () => {
+              this.boxBuilder.setCellCustomImage(Number(idxStr), img);
+              this.rebuildAndSync(false);
+            };
+            img.src = dataUrl;
+          });
+        }
+
+        this.syncHistoryDrawer();
+        this.syncSetupLockUI();
         this.hideRevealCard();
         this.rebuildAndSync(true);
-        this.showToast('成功匯入交換禮物盲盒清單！');
+        this.showToast('成功匯入盲盒 JSON 專案與設定！');
       } catch {
         this.showToast('JSON 檔案格式錯誤，匯入失敗。');
       }
