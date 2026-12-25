@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>3D 戳戳樂盲盒抽獎創作模擬系統 | Poke Box Lottery</title>
+  <title>木質療癒交換禮物盲盒 | Poke Box Lottery</title>
 
   <!-- Font Awesome 6 Free CDN (嚴禁使用 Emoji，全站統一使用 Font Awesome 圖示) -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -23,7 +23,7 @@
 </head>
 <body>
   <!-- 3D 渲染主畫布容器 -->
-  <div id="canvas-container" aria-label="3D 戳戳樂互動畫布"></div>
+  <div id="canvas-container" aria-label="木質療癒盲盒 3D 畫布"></div>
 
   <!-- 構圖預覽框遮罩 (pointer-events: none 不阻礙背後旋轉 3D 視角) -->
   <div id="composition-overlay" class="composition-overlay hidden" aria-hidden="true">
@@ -32,19 +32,24 @@
       <div class="grid-line h-2"></div>
       <div class="grid-line v-1"></div>
       <div class="grid-line v-2"></div>
-      <span id="composition-label" class="composition-label">1280 × 720 (16:9)</span>
+      <span id="composition-label" class="composition-label">1080 × 1080 px</span>
     </div>
   </div>
 
-  <!-- 頂部導覽與核心工具列 -->
+  <!-- 沉浸模式時的恢復膠囊按鈕 -->
+  <button id="btn-exit-immersive" class="exit-immersive-pill hidden" title="顯示控制面板">
+    <i class="fa-solid fa-eye"></i> 顯示面板
+  </button>
+
+  <!-- 頂部導覽與精簡工具列 -->
   <header id="top-bar" class="top-bar">
     <div class="brand-area">
       <div class="brand-icon">
-        <i class="fa-solid fa-cubes"></i>
+        <i class="fa-solid fa-gift"></i>
       </div>
       <div class="brand-text">
-        <h1>3D 戳戳樂盲盒抽獎</h1>
-        <span class="subtitle">3D戳戳樂創作模擬系統</span>
+        <h1>木質療癒交換禮物盲盒</h1>
+        <span class="subtitle">溫潤木質戳戳樂抽獎盒</span>
       </div>
     </div>
 
@@ -57,13 +62,17 @@
         <i class="fa-solid fa-rotate-right"></i>
         <span class="btn-label">重做</span>
       </button>
+      <button id="btn-history-log" class="tool-btn" title="開獎紀錄本">
+        <i class="fa-solid fa-book-open"></i>
+        <span class="btn-label">紀錄本</span>
+      </button>
+      <button id="btn-immersive" class="tool-btn" title="派對沉浸模式（隱藏面板）">
+        <i class="fa-solid fa-eye-slash"></i>
+        <span class="btn-label">沉浸</span>
+      </button>
       <button id="btn-studio" class="tool-btn accent-btn" title="拍照與錄影工作室">
         <i class="fa-solid fa-camera-retro"></i>
         <span class="btn-label">拍照錄影</span>
-      </button>
-      <button id="btn-toggle-hands" class="tool-btn active" title="3D 雙手教學示範開關">
-        <i class="fa-solid fa-hands-clapping"></i>
-        <span class="btn-label">3D 示範</span>
       </button>
 
       <!-- 更多設定選單觸發器 -->
@@ -76,12 +85,12 @@
         <div id="more-dropdown" class="more-dropdown hidden" role="menu">
           <button id="menu-bgm" class="dropdown-item" role="menuitem">
             <i class="fa-solid fa-music"></i>
-            <span>背景音樂 (BGM)</span>
+            <span>療癒背景音樂 (BGM)</span>
             <span id="status-bgm" class="badge on">開啟</span>
           </button>
           <button id="menu-sfx" class="dropdown-item" role="menuitem">
             <i class="fa-solid fa-volume-high"></i>
-            <span>物理音效 (SFX)</span>
+            <span>戳紙與開獎音效 (SFX)</span>
             <span id="status-sfx" class="badge on">開啟</span>
           </button>
           <div class="dropdown-divider"></div>
@@ -90,11 +99,6 @@
             <span>自動旋轉展示</span>
             <span id="status-autorotate" class="badge off">關閉</span>
           </button>
-          <button id="menu-wireframe" class="dropdown-item" role="menuitem">
-            <i class="fa-solid fa-border-all"></i>
-            <span>結構線框模式</span>
-            <span id="status-wireframe" class="badge off">關閉</span>
-          </button>
           <button id="menu-reset-camera" class="dropdown-item" role="menuitem">
             <i class="fa-solid fa-crosshairs"></i>
             <span>重置 3D 視角</span>
@@ -102,36 +106,48 @@
           <div class="dropdown-divider"></div>
           <button id="menu-export-json" class="dropdown-item" role="menuitem">
             <i class="fa-solid fa-file-export"></i>
-            <span>匯出專案 JSON</span>
+            <span>匯出禮物清單 JSON</span>
           </button>
           <button id="menu-import-json" class="dropdown-item" role="menuitem">
             <i class="fa-solid fa-file-import"></i>
-            <span>匯入專案 JSON</span>
+            <span>匯入禮物清單 JSON</span>
           </button>
           <input type="file" id="json-file-input" accept=".json,application/json" class="hidden" />
           <div class="dropdown-divider"></div>
           <button id="menu-clear-all" class="dropdown-item danger" role="menuitem">
             <i class="fa-solid fa-trash-can"></i>
-            <span>一鍵刪除全部設定</span>
+            <span>重設全部禮物與封膜</span>
           </button>
         </div>
       </div>
     </nav>
   </header>
 
-  <!-- 爆裂恢復橫幅 (應力達 100% 時顯示) -->
-  <div id="burst-banner" class="burst-banner hidden" role="alert">
-    <div class="burst-msg">
-      <i class="fa-solid fa-burst"></i>
-      <span>封膜與盒體承受過高應力而爆裂！您可以退回上一步或重新開始。</span>
+  <!-- 手作和紙開獎小卡 (戳破格子時溫馨浮現) -->
+  <div id="reveal-card" class="reveal-card hidden" role="status" aria-live="polite">
+    <div class="reveal-inner">
+      <div class="reveal-badge">
+        <i class="fa-solid fa-gift"></i>
+      </div>
+      <div id="reveal-cell-tag" class="reveal-cell-tag">第 01 格・為您抽出</div>
+      <div id="reveal-prize-name" class="reveal-prize-name">神秘交換禮物</div>
+      <p class="reveal-wish">願這份小禮物為今天帶來溫暖與好運</p>
+      <button id="btn-close-reveal" class="reveal-confirm-btn">
+        <i class="fa-solid fa-heart"></i> 收下這份禮物
+      </button>
     </div>
-    <div class="burst-actions">
-      <button id="btn-burst-undo" class="btn-small primary">
-        <i class="fa-solid fa-rotate-left"></i> 退回一步
+  </div>
+
+  <!-- 開獎紀錄本彈出卡片 -->
+  <div id="history-drawer" class="history-drawer hidden" role="dialog" aria-label="開獎紀錄本">
+    <div class="studio-header">
+      <h2><i class="fa-solid fa-book-open"></i> 開獎紀錄本</h2>
+      <button id="btn-close-history" class="icon-close-btn" aria-label="關閉紀錄本">
+        <i class="fa-solid fa-xmark"></i>
       </button>
-      <button id="btn-burst-reset" class="btn-small secondary">
-        <i class="fa-solid fa-arrows-rotate"></i> 重新開始
-      </button>
+    </div>
+    <div id="history-list" class="history-list">
+      <p class="empty-history">尚未抽出任何盲盒，點擊木盒上的編號格開始吧！</p>
     </div>
   </div>
 
@@ -141,174 +157,184 @@
     <span id="toast-text">提示訊息</span>
   </div>
 
-  <!-- 左側控制面板 (電腦版固定左側，手機版轉為底部可收合抽屜 Bottom Sheet) -->
-  <aside id="control-panel" class="control-panel" aria-label="創作與模擬控制面板">
-    <!-- 手機版抽屜拖曳/收合把手 -->
+  <!-- 左側控制面板 (暖米白和紙療癒風；手機版轉為底部可收合抽屜) -->
+  <aside id="control-panel" class="control-panel" aria-label="交換禮物盲盒控制面板">
     <button id="mobile-sheet-handle" class="mobile-sheet-handle" aria-label="展開或收合控制面板">
       <span class="handle-bar"></span>
-      <span class="handle-text"><i class="fa-solid fa-sliders"></i> 控制面板</span>
+      <span class="handle-text"><i class="fa-solid fa-gift"></i> 盲盒控制臺</span>
     </button>
 
     <div class="panel-scroll-content">
-      <!-- 模式切換頁籤 -->
+      <!-- 模式切換頁籤：抽獎開戳 vs 藏禮設定 -->
       <div class="mode-tabs" role="tablist">
-        <button id="tab-template" class="mode-tab active" role="tab" aria-selected="true">
-          <i class="fa-solid fa-graduation-cap"></i> 經典範本模式
+        <button id="tab-play" class="mode-tab active" role="tab" aria-selected="true">
+          <i class="fa-solid fa-hand-pointer"></i> 派對抽獎開戳
         </button>
-        <button id="tab-free" class="mode-tab" role="tab" aria-selected="false">
-          <i class="fa-solid fa-wand-magic-sparkles"></i> 自由創作模式
+        <button id="tab-setup" class="mode-tab" role="tab" aria-selected="false">
+          <i class="fa-solid fa-pen-to-square"></i> 藏禮清單設定
         </button>
       </div>
 
-      <!-- 物理應力與臨界爆裂狀態條 (兩模式共用) -->
-      <section class="panel-card stress-card">
-        <div class="card-header">
-          <span><i class="fa-solid fa-gauge-high"></i> 封膜張力與應力監測</span>
-          <span id="stress-percent" class="stress-value safe">0%</span>
-        </div>
-        <div class="stress-bar-bg">
-          <div id="stress-bar-fill" class="stress-bar-fill safe" style="width: 0%;"></div>
-        </div>
-        <p id="stress-hint" class="card-hint">
-          <i class="fa-solid fa-shield-halved"></i> 狀態安全：適度戳壓可開獎，過猛將導致盒體爆裂。
-        </p>
-      </section>
-
-      <!-- 經典範本模式內容 -->
-      <section id="panel-template" class="mode-content">
-        <div class="panel-card">
-          <h2 class="section-title"><i class="fa-solid fa-layer-group"></i> 選擇經典抽獎範本</h2>
-          <div class="template-list">
-            <button class="template-item active" data-template="classic3x3">
-              <div class="tpl-info">
-                <span class="tpl-name">經典 3×3 幸運戳戳樂</span>
-                <span class="tpl-desc">入門標準盒型，含 9 格驚喜盲盒</span>
-              </div>
-              <span class="count-badge single">1 盒組</span>
-            </button>
-            <button class="template-item" data-template="dual4x4">
-              <div class="tpl-info">
-                <span class="tpl-name">豪華雙層 4×4 對戰盒</span>
-                <span class="tpl-desc">雙色盒體串聯（紅金盒 + 藍銀盒）</span>
-              </div>
-              <span class="count-badge multi">2 盒組</span>
-            </button>
-            <button class="template-item" data-template="tower3">
-              <div class="tpl-info">
-                <span class="tpl-name">星際三層盲盒金字塔</span>
-                <span class="tpl-desc">三色疊加結構（翠綠 / 琥珀 / 紫晶）</span>
-              </div>
-              <span class="count-badge multi">3 盒組</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="panel-card">
-          <h2 class="section-title"><i class="fa-solid fa-book-open"></i> 當前步驟說明</h2>
-          <div id="step-instruction-box" class="step-instruction-box">
-            <div class="step-badge">步驟 <span id="current-step-num">1</span> / <span id="total-step-num">5</span></div>
-            <h3 id="step-title">固定底座與確認盒體組件</h3>
-            <p id="step-desc">觀察 3D 雙手示範如何穩固盒身，並確認各色盒體已正確對齊卡榫。</p>
-          </div>
-          <button id="btn-poke-demo" class="primary-action-btn">
-            <i class="fa-solid fa-hand-pointer"></i> 模擬戳開隨機一格
-          </button>
-        </div>
-      </section>
-
-      <!-- 自由創作模式內容 -->
-      <section id="panel-free" class="mode-content hidden">
-        <!-- 空間與獎品守恆指標 -->
+      <!-- 派對抽獎開戳面板 -->
+      <section id="panel-play" class="mode-content">
         <div class="panel-card">
           <div class="card-header">
-            <span><i class="fa-solid fa-scale-balanced"></i> 盒體空間與獎品守恆</span>
-            <span id="conservation-text" class="conservation-val">9 / 9 格已裝填</span>
+            <span><i class="fa-solid fa-box-open"></i> 剩餘未抽盲盒</span>
+            <span id="remaining-badge" class="conservation-val">12 / 12 格</span>
           </div>
           <div class="conservation-bar-bg">
-            <div id="conservation-bar-fill" class="conservation-bar-fill" style="width: 100%;"></div>
+            <div id="remaining-bar-fill" class="conservation-bar-fill" style="width: 100%;"></div>
           </div>
           <p class="card-hint">
-            <i class="fa-solid fa-circle-dot"></i> 點擊 3D 畫布任一盒體或格子，可顯示黃色拖曳手把球直接撥動角度或戳破封膜。
+            <i class="fa-solid fa-sparkles"></i> 滑鼠或手指移到木盒封膜上即可預覽浮起，點擊即可真實戳破開獎！
           </p>
         </div>
 
-        <!-- 多盒接續創作控制 -->
         <div class="panel-card">
-          <div class="card-header">
-            <span><i class="fa-solid fa-boxes-stacked"></i> 盒體組件管理</span>
-            <span id="box-count-badge" class="count-badge single">1 盒組</span>
+          <h2 class="section-title"><i class="fa-solid fa-palette"></i> 木盒規格與封面</h2>
+          <div class="control-group">
+            <label for="select-grid-size">盲盒格數</label>
+            <select id="select-grid-size" class="custom-select">
+              <option value="2x3">6 格（2 × 3 迷你聚會）</option>
+              <option value="3x3">9 格（3 × 3 小巧聚會盒）</option>
+              <option value="3x4" selected>12 格（3 × 4 經典交換禮物盒）</option>
+              <option value="4x4">16 格（4 × 4 好友派對）</option>
+              <option value="4x5">20 格（4 × 5 部門聚會）</option>
+              <option value="4x6">24 格（4 × 6 歡樂派對盒）</option>
+              <option value="5x6">30 格（5 × 6 大型活動）</option>
+              <option value="6x6">36 格（6 × 6 豪華盛典）</option>
+              <option value="custom">自訂幾 × 幾規格...</option>
+            </select>
           </div>
-          <div id="box-list-chips" class="box-list-chips"></div>
-          <div class="btn-row">
-            <button id="btn-add-box" class="secondary-action-btn">
-              <i class="fa-solid fa-plus"></i> 接續新增盒組
+          <div id="custom-grid-row" class="control-group hidden">
+            <div class="dim-inputs">
+              <div>
+                <label for="input-custom-cols">橫向格數 (1~8)</label>
+                <input id="input-custom-cols" type="number" min="1" max="8" value="3" />
+              </div>
+              <div>
+                <label for="input-custom-rows">直向格數 (1~8)</label>
+                <input id="input-custom-rows" type="number" min="1" max="8" value="4" />
+              </div>
+            </div>
+            <button id="btn-apply-custom-grid" class="secondary-action-btn">
+              <i class="fa-solid fa-table-cells"></i> 套用自訂格數
             </button>
-            <button id="btn-remove-box" class="secondary-action-btn danger-outline" disabled>
-              <i class="fa-solid fa-minus"></i> 移除末盒
+          </div>
+          <div class="control-group">
+            <label for="select-wood-tone">木質調盒身</label>
+            <select id="select-wood-tone" class="custom-select">
+              <option value="0">淺橡木原色（溫潤日系）</option>
+              <option value="1">焦糖檜木色（復古暖橘）</option>
+              <option value="2">深胡桃木色（沉穩典雅）</option>
+              <option value="3">橄欖松木色（森系手染）</option>
+            </select>
+          </div>
+          <div class="control-group">
+            <label for="select-cover-theme">封膜封面樣式</label>
+            <select id="select-cover-theme" class="custom-select">
+              <option value="retro">復古彩繪數字風（經典）</option>
+              <option value="xmas">溫馨交換禮物紅綠風</option>
+              <option value="kraft">日系極簡牛皮紙風</option>
+              <option value="animal">可愛動物派對風</option>
+              <option value="custom">整面用一張自訂大圖（自動切格）</option>
+            </select>
+          </div>
+          <div id="custom-cover-upload-row" class="control-group hidden">
+            <button id="btn-upload-cover" class="secondary-action-btn">
+              <i class="fa-solid fa-image"></i> 上傳整面封面圖片
             </button>
+            <input id="cover-image-input" type="file" accept="image/*" class="hidden" />
           </div>
         </div>
 
-        <!-- 選中盒體與關節參數調整 -->
         <div class="panel-card">
-          <h2 class="section-title"><i class="fa-solid fa-sliders"></i> 選中盒體與關節操控</h2>
-          <div class="control-group">
-            <label for="select-grid-size">格數規格（單盒）</label>
-            <select id="select-grid-size" class="custom-select">
-              <option value="2">2 × 2（4 格）</option>
-              <option value="3" selected>3 × 3（9 格）</option>
-              <option value="4">4 × 4（16 格）</option>
-            </select>
-          </div>
-
-          <div class="control-group">
-            <div class="label-row">
-              <label for="slider-lid-angle">盒蓋開合關節（連動下游封膜）</label>
-              <span id="val-lid-angle">0°</span>
-            </div>
-            <input id="slider-lid-angle" type="range" min="0" max="115" value="0" />
-          </div>
-
-          <div class="control-group">
-            <div class="label-row">
-              <label for="slider-twist-angle">盒體扭轉關節（前向運動學）</label>
-              <span id="val-twist-angle">0°</span>
-            </div>
-            <input id="slider-twist-angle" type="range" min="-45" max="45" value="0" />
-          </div>
-
-          <div class="control-group">
-            <div class="label-row">
-              <label for="slider-poke-force">戳擊力道（影響應力累積）</label>
-              <span id="val-poke-force">35%</span>
-            </div>
-            <input id="slider-poke-force" type="range" min="10" max="90" value="35" />
-          </div>
-
+          <h2 class="section-title"><i class="fa-solid fa-wand-magic-sparkles"></i> 抽獎快捷操作</h2>
+          <button id="btn-random-poke" class="primary-action-btn">
+            <i class="fa-solid fa-dice"></i> 幫我隨機選一格戳開
+          </button>
           <div class="btn-row">
-            <button id="btn-refill-all" class="primary-action-btn">
-              <i class="fa-solid fa-wand-sparkles"></i> 重補全部封膜
+            <button id="btn-shuffle-prizes" class="secondary-action-btn">
+              <i class="fa-solid fa-shuffle"></i> 隨機洗牌禮物
+            </button>
+            <button id="btn-refill-all" class="secondary-action-btn">
+              <i class="fa-solid fa-rotate-right"></i> 全部重貼封膜
             </button>
           </div>
+        </div>
+      </section>
+
+      <!-- 藏禮清單設定面板 -->
+      <section id="panel-setup" class="mode-content hidden">
+        <!-- 防偷看鎖定遮罩 -->
+        <div id="setup-lock-overlay" class="setup-lock-card hidden">
+          <div class="lock-icon"><i class="fa-solid fa-shield-halved"></i></div>
+          <h3>派對防劇透保護中</h3>
+          <p>為了避免現場交換禮物被偷看到內容，已鎖定藏禮設定。若主辦人需修改，請長按下方按鈕 1.5 秒解鎖。</p>
+          <button id="btn-hold-unlock" class="hold-unlock-btn">
+            <span class="hold-progress"></span>
+            <span class="hold-label"><i class="fa-solid fa-unlock-keyhole"></i> 長按 1.5 秒解鎖編輯</span>
+          </button>
+        </div>
+
+        <div id="setup-editor-body" class="setup-editor-body">
+          <!-- 批次填入交換禮物清單 -->
+          <div class="panel-card">
+            <h2 class="section-title"><i class="fa-solid fa-list-check"></i> 快速批次填入禮物清單</h2>
+            <p class="card-hint">
+              <i class="fa-solid fa-lightbulb"></i> 每行輸入一個交換禮物名稱，系統會自動分配到格子並可隨機洗牌。
+            </p>
+            <textarea id="textarea-batch-prizes" class="custom-textarea" rows="3" placeholder="例如：&#10;原木小陀螺&#10;絨毛熊寶寶&#10;招財小老虎公仔&#10;好運小鯉魚公仔"></textarea>
+            <button id="btn-apply-batch" class="secondary-action-btn">
+              <i class="fa-solid fa-wand-sparkles"></i> 一鍵填入並洗牌分配
+            </button>
+          </div>
+
+          <!-- 單格微調設定 -->
+          <div class="panel-card">
+            <div class="card-header">
+              <span><i class="fa-solid fa-gift"></i> 指定單格隱藏禮物</span>
+              <span id="editing-cell-label" class="conservation-val">第 01 格</span>
+            </div>
+            <div id="cell-picker-grid" class="cell-picker-grid"></div>
+            <div class="control-group">
+              <label for="select-cell-prize-type">3D 禮物小公仔</label>
+              <select id="select-cell-prize-type" class="custom-select">
+                <option value="0">木質小陀螺</option>
+                <option value="1">可愛熊寶寶</option>
+                <option value="2">可愛木雕小鴨</option>
+                <option value="3">膠囊扭蛋球</option>
+                <option value="4">緞帶小禮盒</option>
+                <option value="5">黃金幸運星</option>
+                <option value="6">可愛小老虎</option>
+                <option value="7">幸運小鯉魚</option>
+              </select>
+            </div>
+            <div class="control-group">
+              <label for="input-cell-prize-name">禮物名稱（戳破後揭曉）</label>
+              <input id="input-cell-prize-name" type="text" class="custom-input" maxlength="28" placeholder="輸入這格藏的禮物..." />
+            </div>
+            <div class="btn-row">
+              <button id="btn-upload-cell-cover" class="secondary-action-btn">
+                <i class="fa-solid fa-image"></i> 上傳此格封面
+              </button>
+              <button id="btn-clear-cell-cover" class="secondary-action-btn danger-outline">
+                <i class="fa-solid fa-eraser"></i> 清除格圖
+              </button>
+            </div>
+            <input id="cell-cover-input" type="file" accept="image/*" class="hidden" />
+            <button id="btn-apply-cell-prize" class="secondary-action-btn">
+              <i class="fa-solid fa-check"></i> 儲存此格禮物
+            </button>
+          </div>
+
+          <button id="btn-finish-setup" class="primary-action-btn">
+            <i class="fa-solid fa-lock"></i> 蓋好封膜並鎖定防劇透・開始抽獎！
+          </button>
         </div>
       </section>
     </div>
   </aside>
-
-  <!-- 經典範本模式：底部步驟時間軸 -->
-  <div id="step-timeline" class="step-timeline" aria-label="教學步驟時間軸">
-    <button id="btn-step-prev" class="timeline-btn" title="上一步">
-      <i class="fa-solid fa-backward-step"></i>
-    </button>
-    <button id="btn-step-play" class="timeline-btn play" title="自動播放教學">
-      <i class="fa-solid fa-play"></i>
-    </button>
-    <button id="btn-step-next" class="timeline-btn" title="下一步">
-      <i class="fa-solid fa-forward-step"></i>
-    </button>
-    <input id="step-slider" class="step-slider" type="range" min="1" max="5" value="1" aria-label="步驟進度滑桿" />
-    <span id="timeline-label" class="timeline-label">1 / 5</span>
-  </div>
 
   <!-- 拍照與錄影工作室彈窗 -->
   <div id="studio-modal" class="studio-modal hidden" role="dialog" aria-modal="true" aria-labelledby="studio-title">
@@ -341,7 +367,7 @@
       </div>
 
       <div class="studio-section toggle-row">
-        <span><i class="fa-solid fa-crop-simple"></i> 顯示畫布構圖預覽框</span>
+        <label for="toggle-preview-frame"><i class="fa-solid fa-crop-simple"></i> 顯示畫布構圖預覽框</label>
         <label class="switch">
           <input id="toggle-preview-frame" type="checkbox" />
           <span class="slider-round"></span>
