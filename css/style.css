@@ -221,7 +221,10 @@ html, body {
   color: #fff;
 }
 
-.tool-btn.accent-btn:hover {
+.tool-btn.accent-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #e08212, #c25e0e);
+  border-color: transparent;
+  color: #fff;
   filter: brightness(1.06);
 }
 
@@ -391,7 +394,7 @@ html, body {
   gap: 6px;
 }
 
-/* 開獎紀錄本彈出卡片 */
+/* 歷程記錄彈出卡片 */
 .history-drawer {
   position: fixed;
   top: 84px;

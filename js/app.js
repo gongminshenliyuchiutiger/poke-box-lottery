@@ -32,7 +32,7 @@ class PokeBoxApp {
     this.cameraShake = 0;
     this.isImmersive = false;
     this.isSetupLocked = false;
-    this.revealLogs = []; // 開獎紀錄本
+    this.revealLogs = []; // 歷程記錄
 
     this.history = [];
     this.historyIndex = -1;
@@ -353,7 +353,7 @@ class PokeBoxApp {
     document.getElementById('btn-immersive').addEventListener('click', () => setImmersive(true));
     document.getElementById('btn-exit-immersive').addEventListener('click', () => setImmersive(false));
 
-    // 開獎紀錄本開關
+    // 歷程記錄開關
     const historyDrawer = document.getElementById('history-drawer');
     document.getElementById('btn-history-log').addEventListener('click', () => {
       historyDrawer.classList.toggle('hidden');
